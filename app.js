@@ -393,7 +393,7 @@ function vSettings() {
     <p></p><button style="width:100%">שמירה</button></form>
   <div class="card"><h2>תזכורות מים</h2><p class="mute">${canNotify() ? (Notification.permission === 'granted' ? 'התזכורות פעילות.' : 'התזכורות כבויות.') : 'הדפדפן הזה לא תומך בהתראות. באייפון צריך קודם להוסיף את האתר למסך הבית ולפתוח משם.'}</p>
     ${canNotify() && Notification.permission !== 'granted' ? '<button class="sec" data-a="notif">הפעלה</button>' : ''}</div>
-  <div class="card"><h2>צבע האפליקציה</h2><div class="row">${Object.entries(THEMES).map(([k, t]) => `<button class="swatch ${(p.theme || 'purple') === k ? 'on' : ''}" style="background:${t[1]}" data-a="setTheme" data-k="${k}">${t[0]}</button>`).join('')}</div></div>
+  <div class="card"><h2>צבע האפליקציה</h2><div class="row">${Object.entries(THEMES).map(([k, t]) => `<button class="swatch ${(p.theme || 'purple') === k ? 'on' : ''}" style="background:${t[1]}" data-a="setTheme" data-k="${k}">${t[0]}</button>`).join('')}</div><p class="mute" style="font-size:13px;margin-top:10px">* כדי שגם האייקון במסך הבית יקבל את הצבע החדש, מוחקים אותו ממסך הבית ומוסיפים שוב מספארי. הנתונים לא נמחקים.</p></div>
   <div class="card"><h2>גיבוי</h2><p class="mute">כל הנתונים נשמרים רק בטלפון הזה. כדאי לשמור קובץ גיבוי מדי פעם.</p>
     <div class="row"><button data-a="export">שמירת קובץ גיבוי</button><button class="sec" data-a="copyBackup">העתקה</button>
     <label class="btn sec" style="display:inline-flex;align-items:center;margin:0;color:var(--pri);background:var(--pri2)">שחזור מקובץ<input type="file" accept=".json,application/json" id="imp" hidden></label></div></div>
@@ -421,6 +421,7 @@ function applyTheme() {
   const t = THEMES[(S && S.profile && S.profile.theme) || 'purple'] || THEMES.purple, st = document.documentElement.style;
   ['--tb', '--tb2', '--tl', '--tbg', '--g1', '--g2', '--g3', '--tdk'].forEach((k, i) => st.setProperty(k, t[i + 1]));
   const m = document.querySelector('meta[name=theme-color]'); if (m) m.content = t[1];
+  const k = (S && S.profile && S.profile.theme && THEMES[S.profile.theme]) ? S.profile.theme : 'purple', ic = document.querySelector('link[rel=apple-touch-icon]'); if (ic) ic.href = 'apple-' + k + '.png';
 }
 
 /* ---------- ציור ---------- */
