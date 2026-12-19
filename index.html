@@ -151,6 +151,16 @@ nav button.on svg{background:var(--pri2);border-radius:10px;padding:2px;width:44
 .setact>button{min-width:170px;min-height:36px;font-size:14px;border-radius:10px;flex:0 0 auto}
 .histbtn{display:block;margin:8px 0 0}
 .uphint{background:#fff1f2;color:#e5484d;border:1px solid #fecdd3}
+ html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
+input[type=time],input[type=date],input[type=number]{-webkit-appearance:none;appearance:none;display:block;width:100%;max-width:100%;min-width:0;margin:0}
+input[type=time]::-webkit-date-and-time-value,input[type=date]::-webkit-date-and-time-value{text-align:start;min-height:1.4em}
+input[type=time]::-webkit-datetime-edit,input[type=date]::-webkit-datetime-edit{padding:0}
+.grid2>*{min-width:0;overflow:hidden}
+h1{font-size:clamp(26px,7.5vw,32px)}
+.band .tt{font-size:clamp(24px,7vw,30px)}.band .tnum{font-size:clamp(22px,6vw,26px)}
+.big{font-size:clamp(30px,9vw,40px)}
+.macros b{font-size:clamp(16px,4.6vw,20px)}.macros span{font-size:clamp(10px,3vw,12px)}
+@media(max-width:360px){main{padding:12px}.card{padding:12px}.band{padding:14px}.diff button{min-height:30px}.set .dup{padding:0 6px;font-size:12px}.set:not(.ed){grid-template-columns:22px minmax(0,1fr) minmax(0,1fr) auto}nav button{font-size:12px}}
 .hist{border-top:0;margin-top:4px;padding-top:0;font-size:14px;border-top:1px dashed var(--line);padding-top:8px;margin-top:8px}
 @media (prefers-reduced-motion:no-preference){.bar i{transition:width .3s}}
 </style>
