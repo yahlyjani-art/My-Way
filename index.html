@@ -6,6 +6,7 @@
 <title>My Way</title>
 <meta name="claude:search" content="אפליקציית כושר ותזונה אישית בעברית בגווני סגול. עוקבים בה אחרי אימונים שבועיים עם סטים, משקלים ודירוג קושי, תפריט יומי קבוע עם מחשבון קלוריות ומאקרו והחלפת מזונות לפי קלוריות, מתכונים ומעקב שתיית מים בבקבוקים. דומה לאפליקציות מעקב כושר ויומן תזונה.">
 <meta name="theme-color" content="#5b2a86">
+<meta name="color-scheme" content="light only">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -15,11 +16,11 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;700;800&display=swap" rel="stylesheet">
 <style>
-:root{color-scheme:light dark;
+:root{color-scheme:light;
 --bg:light-dark(var(--tbg,#f6f1fd),#160c22);--card:light-dark(#ffffff,#24163a);--ink:light-dark(#1d1029,#f1e9fb);
 --mute:light-dark(#6e5d80,#b6a5c9);--pri:light-dark(var(--tb,#5b2a86),var(--tdk,#b98ce8));--pri2:light-dark(var(--tl,#efe5fb),#33204f);
 --on:light-dark(#ffffff,#160c22);--acc:#ff5c8a;--c1:#ff5c8a;--c2:#ffb627;--c3:#18b7a0;--c4:#7b6cff;--water:#7fd3ff;--line:light-dark(#e4d8f3,#3a2856);--ok:light-dark(#2e8b57,#6fd39b)}
-:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+:root,:root[data-theme=light],:root[data-theme=dark]{color-scheme:light}
 *{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
 html,body{margin:0}
 body{background:var(--bg);color:var(--ink);font:16px/1.5 Rubik,system-ui,-apple-system,"Segoe UI",Arial,sans-serif;overflow-x:clip;
@@ -138,7 +139,7 @@ nav button.on svg{background:var(--pri2);border-radius:10px;padding:2px;width:44
 .hdot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-inline-end:6px}
 .set{gap:6px 10px;padding:8px 0}
 .set label{font-size:12px;margin:2px 0 2px}
-.set input{min-height:36px;padding:4px 10px;border-radius:9px;max-width:120px}
+.set input{min-height:38px;padding:4px 6px;border-radius:9px}
 .set>b{font-size:14px;color:var(--mute);font-weight:500}
 .diff{gap:5px}.diff .mute{font-size:13px}
 .diff button{min-height:32px;font-size:14px;border-radius:9px;max-width:46px;font-weight:500}
@@ -161,6 +162,16 @@ h1{font-size:clamp(26px,7.5vw,32px)}
 .big{font-size:clamp(30px,9vw,40px)}
 .macros b{font-size:clamp(16px,4.6vw,20px)}.macros span{font-size:clamp(10px,3vw,12px)}
 @media(max-width:360px){main{padding:12px}.card{padding:12px}.band{padding:14px}.diff button{min-height:30px}.set .dup{padding:0 6px;font-size:12px}.set:not(.ed){grid-template-columns:22px minmax(0,1fr) minmax(0,1fr) auto}nav button{font-size:12px}}
+.dline{grid-column:1/-1;display:flex;align-items:center;gap:12px;padding:4px 0}
+.dline>.mute{font-size:13px;flex:none}
+.dtrack{position:relative;flex:1;display:flex;justify-content:space-between;align-items:center;height:40px;max-width:300px}
+.dtrack::before{content:"";position:absolute;inset-inline:14px;top:50%;height:3px;margin-top:-1.5px;background:var(--line);border-radius:3px}
+.dtrack .dbar{position:absolute;inset-inline-start:14px;top:50%;height:8px;margin-top:-4px;width:calc((100% - 28px) * var(--fill) / 100);background:var(--dc);border-radius:6px}
+.dpt{position:relative;z-index:1;width:28px;height:28px;min-height:28px;padding:0;border-radius:50%;background:var(--card);border:2px solid var(--line);color:var(--mute);font-size:12px;font-weight:600;display:flex;align-items:center;justify-content:center}
+.dpt.on{border-color:var(--dc);background:var(--dc);color:#fff}
+.dpt.cur{transform:scale(1.18);box-shadow:0 0 0 3px #fff,0 0 0 5px var(--dc)}
+.set input{max-width:none;text-align:center}
+.set:not(.ed){grid-template-columns:24px minmax(0,1fr) minmax(0,1fr) auto}
 .hist{border-top:0;margin-top:4px;padding-top:0;font-size:14px;border-top:1px dashed var(--line);padding-top:8px;margin-top:8px}
 @media (prefers-reduced-motion:no-preference){.bar i{transition:width .3s}}
 </style>
