@@ -298,10 +298,15 @@ function confirmBox(text, yes) {
 const closeModal = () => { $('#modal').innerHTML = ''; };
 
 /* ---------- מסכים ---------- */
+const segAuth = up => `<div class="seg" role="tablist"><button role="tab" aria-selected="${up}" class="${up ? 'on' : ''}" data-a="authOpen" data-k="up">הרשמה<small>משתמשת חדשה</small></button><button role="tab" aria-selected="${!up}" class="${up ? '' : 'on'}" data-a="authOpen" data-k="in">התחברות<small>כבר יש לי חשבון</small></button></div>`;
 function vOnboard() {
-  return `<div class="band" style="text-align:center"><h1>ברוכה הבאה</h1><p>כמה פרטים קצרים ונתחיל</p></div>
-  ${cloud.on ? `<div class="card" style="text-align:center">${cloud.user ? `<p class="mute">מחוברת בתור <bdi>${h(cloud.user.email || '')}</bdi>. ממלאים פרטים פעם אחת והם יישמרו בחשבון.</p>` : `<p style="margin:0 0 8px">כבר יש לך חשבון?</p><button class="sec" style="width:100%" data-a="authOpen" data-k="in">התחברות</button><p class="mute" style="font-size:13px;margin-top:8px">או ממלאים פרטים כאן למטה, ואפשר להירשם אחר כך</p>`}</div>` : ''}
+  const signup = cloud.on && !cloud.user;
+  return `<div class="band" style="text-align:center"><h1>ברוכה הבאה${cloud.on ? ' ל־My Way' : ''}</h1><p>${signup ? 'משתמשת חדשה? נרשמים כאן. כבר יש לך חשבון? לוחצים על "התחברות".' : 'כמה פרטים קצרים ונתחיל'}</p></div>
+  ${signup ? segAuth(true) : cloud.user ? `<div class="card" style="text-align:center"><p class="mute">מחוברת בתור <bdi>${h(cloud.user.email || '')}</bdi>. ממלאים פרטים פעם אחת והם יישמרו בחשבון.</p></div>` : ''}
   <form class="card" id="onb">
+    ${signup ? `<h2 style="margin-top:0">הרשמה</h2><label for="o-e">מייל <span class="req">*</span></label><input id="o-e" type="email" autocomplete="email" inputmode="email" required dir="ltr" value="${h(ui.authEmail || '')}">
+    <label for="o-pw">סיסמה (לפחות 6 תווים) <span class="req">*</span></label><input id="o-pw" type="password" autocomplete="new-password" required dir="ltr">
+    <h3 style="margin:16px 0 0">הפרטים שלך</h3>` : ''}
     <div class="grid2"><div><label for="o-name">שם פרטי <span class="req">*</span></label><input id="o-name" required autocomplete="given-name"></div><div><label for="o-last">שם משפחה <span class="req">*</span></label><input id="o-last" required autocomplete="family-name"></div></div>
     <label for="o-w">כמות אימונים רצויים בשבוע <span class="req">*</span></label><input id="o-w" type="number" inputmode="numeric" min="1" max="14" value="3" required>
     <label for="o-water">כמות מים ביום (ליטרים) <span class="req">*</span></label><input id="o-water" type="number" inputmode="decimal" step="0.5" min="0.5" value="3" required>
@@ -309,7 +314,7 @@ function vOnboard() {
     <div><label for="o-sleep">שעת שינה <span class="req">*</span></label><input id="o-sleep" type="time" value="23:00" required></div></div>
     <div class="grid2"><div><label for="o-k">קלוריות יומיות</label><input id="o-k" type="number" inputmode="numeric" placeholder="למשל 1500"></div>
     <div><label for="o-p">חלבון יומי (גרם)</label><input id="o-p" type="number" inputmode="numeric" placeholder="למשל 110"></div></div>
-    <p></p><button style="width:100%">יאללה, מתחילים</button>
+    <p class="req" id="o-msg" role="alert" style="min-height:1.2em;margin:8px 0"></p><button style="width:100%" id="o-go">יאללה, מתחילים</button>
   </form><p class="mute" style="text-align:center;font-size:13px">אפשר לשנות הכל אחר כך בהגדרות</p>`;
 }
 const HEART = '<svg class="heart" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-7.5-4.6-10-9.3C.4 8.4 2.3 4.5 6 4.5c2.2 0 3.6 1.2 4.4 2.5h3.2c.8-1.3 2.2-2.5 4.4-2.5 3.7 0 5.6 3.9 4 7.2C19.5 16.4 12 21 12 21z" fill="currentColor"/></svg>';
@@ -521,8 +526,12 @@ function applyTheme() {
 /* ---------- ציור ---------- */
 function render() {
   const app = $('#app');
+  if ((!S || !S.profile) && authPage()) {
+    if ($('#fauth') && $('#au-e') && $('#au-e').value) return; // לא למחוק מה שכבר הוקלד
+    $('#nav').hidden = true; app.innerHTML = vAuth(); return;
+  }
   if (!S || !S.profile) {
-    const f = $('#onb'); if (f && [...f.querySelectorAll('#o-name,#o-last,#o-k,#o-p')].some(i => i.value)) return; // לא למחוק מה שכבר הוקלד
+    const f = $('#onb'); if (f && [...f.querySelectorAll('#o-name,#o-last,#o-k,#o-p,#o-e')].some(i => i.value)) return; // לא למחוק מה שכבר הוקלד
     $('#nav').hidden = true; app.innerHTML = vOnboard(); return;
   }
   checkResets(); applyTheme();
@@ -786,6 +795,7 @@ const act = {
   resetAll: () => confirmBox(cloud.user ? 'למחוק את כל הנתונים מהטלפון הזה? מה שבחשבון לא יימחק, ותתנתקי ממנו.' : 'למחוק את כל הנתונים? אי אפשר לבטל.', () => { if (cloud.user) { try { cloud.fb.F.signOut(cloud.fb.auth); } catch (e) {} cloud.user = null; } try { localStorage.removeItem(SKEY); } catch (e) {} S = null; try { localStorage.removeItem(KEY); } catch (e) {} mem = null; ui.tab = 'home'; }),
   closeModal: () => { closeModal(); return 'nr'; },
   authOpen: d => { authBox(d.k); return 'nr'; },
+  skipAuth: () => { ui.skipAuth = true; render(); return 'nr'; },
   authMode: d => { ui.authEmail = $('#au-e') ? $('#au-e').value.trim() : ui.authEmail; authBox(d.k); return 'nr'; },
   hideBanner: () => { ui.noBanner = true; try { localStorage.setItem('fitapp_nobanner', '1'); } catch (e) {} return 'nr2'; },
   syncNow: async () => { if (!cloud.fb) { await cloudInit(); } await syncNow(); toast(cloud.err ? 'אין חיבור כרגע, ננסה שוב אחר כך' : 'נשמר בחשבון'); },
@@ -841,18 +851,32 @@ document.addEventListener('change', e => {
   save(); render();
 });
 
-document.addEventListener('submit', e => {
-  e.preventDefault();
-  const id = e.target.id, V = i => $('#' + i).value.trim();
-  if (id === 'fauth') return authSubmit();
-  if (id === 'onb') {
+function finishOnboard(V) {
     const n = Math.max(1, Math.min(14, num(V('o-w')) || 3));
     S = {v: 1, profile: {first: V('o-name'), last: V('o-last'), name: V('o-name') + ' ' + V('o-last'), goal: n, water: num(V('o-water')) || 3, wake: V('o-wake') || '07:00', sleep: V('o-sleep') || '23:00', kcal: num(V('o-k')) || 0, protein: num(V('o-p')) || 0},
       workouts: Array.from({length: n}, (_, i) => ({id: uid(), name: 'אימון ' + (i + 1), ex: []})),
       meals: ['ארוחת בוקר', 'ארוחת צהריים', 'ארוחת ערב'].map(x => ({id: uid(), name: x, tk: '', tp: '', items: []})),
       foods: JSON.parse(JSON.stringify(DEFAULT_FOODS.concat(NEW_FOODS))), foodsV: 3, recCats: REC_CATS.map(n => ({id: uid(), name: n})), recipes: [], history: [], day: null, week: null};
-    checkResets(); waterTick(true); save(); ui.tab = 'home';
-  } else if (id === 'prof') {
+    checkResets(); waterTick(true); save(); ui.tab = 'home'; render();
+}
+document.addEventListener('submit', e => {
+  e.preventDefault();
+  const id = e.target.id, V = i => $('#' + i).value.trim();
+  if (id === 'fauth') return authSubmit();
+  if (id === 'onb' && cloud.on && !cloud.user && $('#o-e')) {
+    (async () => {
+      const msg = $('#o-msg'), go = $('#o-go'), F = cloud.fb && cloud.fb.F;
+      ui.authEmail = V('o-e');
+      if (!F) { msg.textContent = 'אין חיבור לאינטרנט כרגע. צריך אינטרנט כדי ליצור חשבון.'; cloudInit(); return; }
+      go.disabled = true; msg.textContent = '';
+      try { const cr = await F.createUserWithEmailAndPassword(cloud.fb.auth, V('o-e'), $('#o-pw').value); cloud.user = cr.user; }
+      catch (x) { msg.textContent = aerr(x); go.disabled = false; return; }
+      finishOnboard(V); toast('החשבון נוצר');
+    })();
+    return;
+  }
+  if (id === 'onb') { finishOnboard(V); return; }
+  if (id === 'prof') {
     Object.assign(S.profile, {first: V('s-name') || first(), last: V('s-last'), name: (V('s-name') || first()) + ' ' + V('s-last'), goal: Math.max(1, num(V('s-goal')) || 1), water: num(V('s-water')) || 2, wake: V('s-wake'), sleep: V('s-sleep'), kcal: num(V('s-k')) || 0, protein: num(V('s-p')) || 0});
     S.day.lastNote = -1; waterTick(true); save(); toast('נשמר');
   } else if (id === 'ffood') {
@@ -957,19 +981,28 @@ function conflictBox() {
     <div class="card" style="border:2px solid var(--pri2)"><b>הנתונים מהטלפון הזה</b><br><span class="mute">עודכן ${hm(S.upd)}<br>${cnt(S)}</span><p></p><button class="sec" style="width:100%" data-a="pickLocal">לשמור את הנתונים מהטלפון</button></div>
   </div></div>`;
 }
+const authPage = () => !(S && S.profile) && cloud.on && !cloud.user && (ui.authMode === 'in' || ui.authMode === 'reset');
 function authBox(mode, msg) {
   ui.authMode = mode || 'up';
+  if (!(S && S.profile) && cloud.on && !cloud.user) { closeModal(); $('#nav').hidden = true; $('#app').innerHTML = authPage() ? vAuth() : vOnboard(); window.scrollTo(0, 0); return; }
+  $('#modal').innerHTML = `<div class="modal" data-a="closeModal">${authForm(msg, false)}</div>`;
+}
+function vAuth() {
+  return `<div class="band" style="text-align:center"><h1>ברוכה הבאה ל־My Way</h1><p>משתמשת חדשה? נרשמים כאן. כבר יש לך חשבון? לוחצים על "התחברות".</p></div>
+  ${segAuth(false)}${authForm('', true)}`;
+}
+function authForm(msg, page) {
   const up = ui.authMode === 'up', reset = ui.authMode === 'reset';
   const hasLocal = !!(S && S.profile);
-  $('#modal').innerHTML = `<div class="modal" data-a="closeModal"><form class="sheet" data-stop="1" id="fauth">
-    <div class="row sp"><h2 style="margin:0">${reset ? 'איפוס סיסמה' : up ? 'הרשמה' : 'התחברות'}</h2><button type="button" class="ghost" data-a="closeModal">סגירה</button></div>
+  return `<form class="${page ? 'card' : 'sheet'}" ${page ? '' : 'data-stop="1"'} id="fauth">
+    <div class="row sp"><h2 style="margin:0">${reset ? 'איפוס סיסמה' : up ? 'הרשמה' : 'התחברות'}</h2>${page ? '' : '<button type="button" class="ghost" data-a="closeModal">סגירה</button>'}</div>
     ${reset ? '<p class="mute">נשלח לך מייל עם קישור לבחירת סיסמה חדשה.</p>' : up ? `<p class="mute">${hasLocal ? 'כל מה שכבר שמור באפליקציה יעבור לחשבון.' : 'עם חשבון, הנתונים נשמרים גם אם מוחקים את האפליקציה או מחליפים טלפון.'}</p>` : ''}
     <label for="au-e">מייל</label><input id="au-e" type="email" autocomplete="email" inputmode="email" required dir="ltr" value="${h(ui.authEmail || '')}">
     ${reset ? '' : `<label for="au-p">סיסמה${up ? ' (לפחות 6 תווים)' : ''}</label><input id="au-p" type="password" autocomplete="${up ? 'new-password' : 'current-password'}" required dir="ltr">`}
     <p class="req" id="au-msg" role="alert" style="min-height:1.2em;margin:8px 0">${h(msg || '')}</p>
     <button style="width:100%" id="au-go">${reset ? 'שליחת מייל' : up ? 'יצירת חשבון' : 'התחברות'}</button>
-    <p style="text-align:center;margin-top:12px">${up ? '<button type="button" class="ghost link" data-a="authMode" data-k="in">כבר יש לי חשבון</button>' : `<button type="button" class="ghost link" data-a="authMode" data-k="up">אין לי חשבון, להרשמה</button>${reset ? '' : '<br><button type="button" class="ghost link" data-a="authMode" data-k="reset">שכחתי סיסמה</button>'}`}</p>
-  </form></div>`;
+    <p style="text-align:center;margin-top:12px">${page ? (reset ? '<button type="button" class="ghost link" data-a="authMode" data-k="in">חזרה להתחברות</button>' : '<button type="button" class="ghost link" data-a="authMode" data-k="reset">שכחתי סיסמה</button>') : up ? '<button type="button" class="ghost link" data-a="authMode" data-k="in">כבר יש לי חשבון, להתחברות</button>' : `<button type="button" class="ghost link" data-a="authMode" data-k="up">אין לי חשבון, להרשמה</button>${reset ? '' : '<br><button type="button" class="ghost link" data-a="authMode" data-k="reset">שכחתי סיסמה</button>'}`}</p>
+  </form>`;
 }
 async function authSubmit() {
   const F = cloud.fb && cloud.fb.F, e = $('#au-e').value.trim(), pw = $('#au-p') ? $('#au-p').value : '', msg = $('#au-msg'), go = $('#au-go');
@@ -977,9 +1010,9 @@ async function authSubmit() {
   if (!F) { msg.textContent = 'אין חיבור לאינטרנט כרגע'; cloudInit(); return; }
   go.disabled = true; msg.textContent = '';
   try {
-    if (ui.authMode === 'reset') { await F.sendPasswordResetEmail(cloud.fb.auth, e); closeModal(); toast('נשלח מייל לאיפוס הסיסמה'); return; }
-    if (ui.authMode === 'up') await F.createUserWithEmailAndPassword(cloud.fb.auth, e, pw);
-    else await F.signInWithEmailAndPassword(cloud.fb.auth, e, pw);
+    if (ui.authMode === 'reset') { await F.sendPasswordResetEmail(cloud.fb.auth, e); toast('נשלח מייל לאיפוס הסיסמה. כדאי לבדוק גם בספאם.'); authBox('in'); return; }
+    const cr = ui.authMode === 'up' ? await F.createUserWithEmailAndPassword(cloud.fb.auth, e, pw) : await F.signInWithEmailAndPassword(cloud.fb.auth, e, pw);
+    if (cr && cr.user) cloud.user = cr.user;
     closeModal(); toast(ui.authMode === 'up' ? 'החשבון נוצר' : 'התחברת'); render();
   } catch (x) { msg.textContent = aerr(x); go.disabled = false; }
 }
