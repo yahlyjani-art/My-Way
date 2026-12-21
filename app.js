@@ -117,8 +117,13 @@ const NEW_FOODS = [
   F('שוקולד סוויטנגו','sweet','u',25,0.4,1.8,2,'קובייה'),
   F('שוקולד חלב','sweet','u',107,1.5,6,11.8,'4 קוביות'),
   F('שוקולד מריר','sweet','u',110,1.6,8,8,'4 קוביות'),
-  F('שוקולד לבן','sweet','u',108,1.2,6.5,11.8,'4 קוביות')
+  F('שוקולד לבן','sweet','u',108,1.2,6.5,11.8,'4 קוביות'),
+  F('אוכמניות','fruit','g',57,0.7,0.3,14.5),
+  F('גרנולה','carb','g',450,10,16,64),
+  F('ברנפלקס','carb','g',340,11,2.5,64)
 ].map((x, i) => ({id: 'n' + i, ...x}));
+const V3_FOODS = ['n34', 'n35', 'n36'];
+const REC_CATS = ['מתוקים', 'מלוחים', 'בריאים', 'תבשילים'];
 
 /* ---------- אחסון ---------- */
 let S, mem = null;
@@ -128,7 +133,7 @@ function load() {
 function save() {
   try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { mem = JSON.parse(JSON.stringify(S)); }
 }
-const ui = {tab: 'home', wid: null, edit: false, rid: null, redit: false, hist: {}, timer: null};
+const ui = {tab: 'home', wid: null, edit: false, rid: null, redit: false, hist: {}, timer: null, openEx: {}, openMeal: {}, rcat: 'all'};
 
 /* ---------- איפוסים ---------- */
 function newDay() { return {date: ymd(new Date()), eaten: {}, water: 0, lastNote: -1}; }
@@ -146,7 +151,8 @@ function checkResets() {
   return changed;
 }
 function archiveWeek() {
-  for (const w of S.workouts) for (const ex of w.ex) {
+  for (const w of S.workouts) if (isCardio(w) && S.week.prog['c_' + w.id] && S.week.prog['c_' + w.id].done) S.history.push({wk: S.week.start, ex: w.id, name: w.name, cardio: true, min: S.week.prog['c_' + w.id].min || '', sets: []});
+  for (const w of S.workouts) for (const ex of (w.ex || [])) {
     const sets = ex.sets.map(s => S.week.prog[s.id]).filter(p => p && p.done).map(p => ({w: p.w, r: p.r, d: p.d}));
     if (sets.length) S.history.push({wk: S.week.start, ex: ex.id, name: ex.name, sets});
   }
@@ -165,7 +171,8 @@ const qtyLabel = (f, q) => f.u === 'g' ? r0(q) + ' גרם' : r1(q) + ' ' + (f.ul
 /* ---------- אימונים ---------- */
 const prog = id => S.week.prog[id] || {};
 const exDone = ex => ex.sets.length > 0 && ex.sets.every(s => prog(s.id).done);
-const wDone = w => w.ex.length > 0 && w.ex.every(exDone);
+const isCardio = w => w.type === 'cardio';
+const wDone = w => isCardio(w) ? !!prog('c_' + w.id).done : w.ex.length > 0 && w.ex.every(exDone);
 const wSets = w => { let t = 0, d = 0; for (const ex of w.ex) for (const s of ex.sets) { t++; if (prog(s.id).done) d++; } return [d, t]; };
 function exEntries(ex) {
   const entries = S.history.filter(e => e.ex === ex.id).map(e => ({wk: e.wk, sets: e.sets}));
@@ -222,6 +229,17 @@ function bottleTimes() {
   const p = S.profile, n = Math.max(1, Math.ceil((p.water || 2) / 0.5)); let w = mins(p.wake), s = mins(p.sleep); if (s <= w) s += 1440;
   return Array.from({length: n}, (_, i) => { const t = Math.round((w + (s - w) * (i + 1) / n) / 5) * 5 % 1440; return pad(Math.floor(t / 60)) + ':' + pad(t % 60); });
 }
+function makeIcs() {
+  const T = bottleTimes(), n = T.length, d = new Date(), ds = ymd(d).replace(/-/g, ''), stamp = new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d+/, '');
+  const ev = T.map((t, i) => ['BEGIN:VEVENT', `UID:myway-water-${i + 1}@myway`, `DTSTAMP:${stamp}`, `DTSTART:${ds}T${t.replace(':', '')}00`, 'DURATION:PT5M', 'RRULE:FREQ=DAILY', `SUMMARY:💧 לסיים בקבוק ${i + 1} מתוך ${n}`, 'TRANSP:TRANSPARENT', 'BEGIN:VALARM', 'ACTION:DISPLAY', `DESCRIPTION:לסיים בקבוק ${i + 1}`, 'TRIGGER:PT0M', 'END:VALARM', 'END:VEVENT'].join('\r\n'));
+  const ics = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//My Way//Water//HE', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH', ...ev, 'END:VCALENDAR'].join('\r\n');
+  try {
+    const a = document.createElement('a');
+    a.href = 'data:text/calendar;charset=utf-8,' + encodeURIComponent(ics); a.download = 'my-way-water.ics';
+    document.body.appendChild(a); a.click(); a.remove();
+  } catch (e) { toast('לא הצלחתי לפתוח את הקובץ'); }
+}
+const icsHow = () => `<button style="width:100%;margin:6px 0" data-a="ics">הוספת התזכורות ללוח השנה</button><p class="mute" style="font-size:13px">האייפון יציג את רשימת האירועים. לוחצים "הוספת הכל" ובוחרים לוח שנה. כל אירוע חוזר כל יום ומתריע בשעה שלו. אם הכפתור לא עובד מתוך האפליקציה במסך הבית, פותחים את האתר בספארי ולוחצים שם. אם משנים יעד מים או שעות ערות, מוחקים את האירועים הישנים מלוח השנה ומוסיפים מחדש.</p><details><summary class="link mute" style="font-size:13px;cursor:pointer">או ידנית באפליקציית תזכורות</summary>${remindHow()}</details>`;
 const remindHow = () => `<ol class="steps"><li>פותחים את אפליקציית <b>תזכורות</b> באייפון.</li><li>"תזכורת חדשה", ורושמים למשל "לסיים בקבוק 1".</li><li>לוחצים על ⓘ, מפעילים <b>תאריך</b> ו<b>שעה</b>, ובוחרים את השעה מהרשימה.</li><li>ב<b>חזרה</b> בוחרים "כל יום" ולוחצים "סיום".</li></ol><p class="mute">חוזרים על זה לכל שעה ברשימה. אם משנים יעד או שעות ערות, הרשימה מתעדכנת לבד.</p>`;
 function bottleSvg(fill, mark) {
   const B = 'M8 10 Q8 7 12 7 H22 Q26 7 26 10 L30 18 V60 Q30 63 27 63 H7 Q4 63 4 60 V18 Z', id = 'bc' + uid(), top = 7 + 56 * (1 - fill);
@@ -314,7 +332,7 @@ function vHome() {
     ${w.exp > 0 && w.exp < w.goal ? `<p class="mute">${behind > 0 ? `את מאחור ב־${behind} ${behind === 1 ? 'בקבוק' : 'בקבוקים'}` : behind < 0 ? 'את לפני הזמן, כל הכבוד' : 'את בדיוק בזמן'} · בקבוק כל ${r0(w.per)} דקות</p>` : ''}
   </section>
   ${!standalone() ? `<p class="mute" style="font-size:13px">* להתקנה כאפליקציה: בספארי לוחצים על כפתור השיתוף ואז "הוספה למסך הבית".</p>` : ''}
-  <div class="card"><h3>שעות הבקבוקים שלך</h3><p style="margin:6px 0">${bottleTimes().map((t, i) => `<span class="pill" style="margin:2px">${i + 1} · ${t}</span>`).join(' ')}</p><button class="ghost link sm" style="padding:0" data-a="remindHelp">איך מגדירים תזכורת באייפון</button></div>
+  <div class="card"><h3>שעות הבקבוקים שלך</h3><p style="margin:6px 0">${bottleTimes().map((t, i) => `<span class="pill" style="margin:2px">${i + 1} · ${t}</span>`).join(' ')}</p><button class="ghost link sm" style="padding:0" data-a="remindHelp">הוספת תזכורות לאייפון</button></div>
   ${false ? `<div class="card"><p>תזכורת לטלפון בכל פעם שצריך לסיים חצי ליטר.</p>${note}<p class="mute" style="margin-top:6px">באייפון זה עובד רק אחרי הוספה למסך הבית, וכשהאפליקציה פתוחה או ברקע.</p></div>` : ''}
   <div class="grid2">
     <button class="card tile tp" data-a="tab" data-k="work"><span class="tl">אימונים השבוע</span><span class="tn">${done}/${goal}</span><span class="bar" style="display:block;margin-top:8px"><i style="width:${Math.min(100, done / Math.max(1, goal) * 100)}%"></i></span></button>
@@ -332,17 +350,30 @@ function vWork() {
     return r.length ? `<div class="card upban"><b>⬆ מוכנים להעלאת משקל</b>${r.map(([w, ex]) => `<button class="ghost link" style="display:block;padding:4px 0;min-height:36px" data-a="openEx" data-w="${w.id}" data-ex="${ex.id}">${h(ex.name)} · ${h(w.name)}</button>`).join('')}</div>` : ''; })()}
   ${S.workouts.map((w, wi) => { const [d, t] = wSets(w), ok = wDone(w);
     return `<button class="card row sp tint c${wi % 5 + 1}" style="width:100%;color:var(--ink);height:auto;text-align:start" data-a="openW" data-id="${w.id}">
-      <span><h3>${h(w.name)}</h3><span class="mute">${w.ex.length} תרגילים · ${d}/${t} סטים</span></span>
+      <span><h3>${h(w.name)}</h3><span class="mute">${isCardio(w) ? 'אימון אירובי' : `${w.ex.length} תרגילים · ${d}/${t} סטים`}</span></span>
       <span class="pill ${ok ? 'ok' : ''}">${ok ? 'הושלם' : d ? 'בתהליך' : 'לא בוצע'}</span></button>`; }).join('') || '<p class="empty">אין עדיין אימונים</p>'}
-  <button class="sec" style="width:100%" data-a="addW">+ הוספת אימון</button><p></p><button class="ghost link" style="width:100%" data-a="importBox" data-k="workout">העלאת אימון מתמונה</button>`;
+  <div class="grid2"><button class="sec" data-a="addW">+ אימון כוח</button><button class="sec" data-a="addCardio">+ אימון אירובי</button></div><p></p><button class="ghost link" style="width:100%" data-a="importBox" data-k="workout">העלאת אימון מתמונה</button>`;
 }
 
+function vCardio(w) {
+  const pr = prog('c_' + w.id), ok = !!pr.done;
+  const last = S.history.filter(e => e.ex === w.id).slice(-6).reverse();
+  return `<div class="row sp"><button class="ghost" data-a="backW">→ חזרה</button></div>
+  <label for="wn">שם האימון</label><input id="wn" data-f="wname" value="${h(w.name)}" placeholder="למשל ריצה, ספינינג">
+  <div class="card" style="margin-top:14px;text-align:center"><span class="pill">אימון אירובי</span>
+    <label for="cmin" style="text-align:start">כמה דקות (לא חובה)</label><input id="cmin" inputmode="numeric" data-f="cmin" data-w="${w.id}" value="${h(pr.min || '')}" placeholder="למשל 30">
+    <p></p>${ok ? `<button class="sec" style="width:100%" data-a="cardioDone" data-id="${w.id}">✓ בוצע (ביטול)</button>` : `<button style="width:100%" data-a="cardioDone" data-id="${w.id}">בוצע</button>`}</div>
+  ${last.length ? `<div class="card"><h3>שבועות קודמים</h3>${last.map(e => `<div class="mute">${e.wk.split('-').reverse().slice(0, 2).join('/')} · בוצע${e.min ? ' · ' + h(e.min) + ' דקות' : ''}</div>`).join('')}</div>` : ''}
+  <button class="del" style="width:100%" data-a="delW">מחיקת האימון</button>`;
+}
 function vWorkout(w) {
   if (!w) { ui.wid = null; return vWork(); }
+  if (isCardio(w)) return vCardio(w);
   const E = ui.edit;
   const head = `<div class="row sp"><button class="ghost" data-a="backW">→ חזרה</button>${E ? '' : '<button class="sec sm" data-a="toggleEdit">עריכה</button>'}</div>`;
   const title = E ? `<label for="wn">שם האימון</label><input id="wn" data-f="wname" value="${h(w.name)}" placeholder="שם האימון">` : `<h1>${h(w.name)}</h1>${wDone(w) ? '<span class="pill ok">האימון הושלם</span>' : ''}`;
   const exs = w.ex.map((ex, ei) => {
+    const open = !E && !!ui.openEx[ex.id];
     const sg = !E && suggestUp(ex), hint = sg ? `<div class="hint uphint"><b>⬆ זמן להעלות משקל</b><br>שלושה שבועות ברצף על ${sg.w} ק״ג, וכל הסטים דורגו מתחת ל־4 ברמת קושי. מה דעתך לנסות ${sg.next} ק״ג?
       <div class="row" style="margin-top:8px"><button class="sm" style="background:#e5484d;color:#fff" data-a="applyUp" data-ex="${ex.id}" data-w="${sg.next}">להעלות ל־${sg.next} ק״ג</button><button class="sm" style="background:transparent;color:#e5484d;border:1px solid #e5484d" data-a="dismissUp" data-ex="${ex.id}" data-wk="${sg.wk}">לא עכשיו</button></div></div>` : '';
     const sets = ex.sets.map((s, si) => {
@@ -351,7 +382,7 @@ function vWorkout(w) {
       return `<div class="set ${pr.done ? 'done' : ''}"><b>${si + 1}</b>
         <div><label>משקל (ק״ג)</label><input inputmode="decimal" data-f="sw" data-ex="${ex.id}" data-s="${s.id}" value="${h(s.w)}"></div>
         <div><label>חזרות</label><input inputmode="numeric" data-f="sr" data-ex="${ex.id}" data-s="${s.id}" value="${h(s.r)}"></div>
-        <button class="sec dup" data-a="dupSet" data-ex="${ex.id}" data-s="${s.id}">שכפול סט</button>
+        <span class="setbtns"><button class="sec dup" data-a="dupSet" data-ex="${ex.id}" data-s="${s.id}">שכפול</button><button class="del sdel" data-a="delSet" data-ex="${ex.id}" data-s="${s.id}" aria-label="מחיקת סט ${si + 1}">✕</button></span>
         <div class="dline" role="group" aria-label="רמת קושי"><span class="mute">קושי</span><div class="dtrack" style="--fill:${pr.d ? (pr.d - 1) * 25 : 0}%;--dc:${DCOL(pr.d || 0)}"><i class="dbar"></i>${[1,2,3,4,5].map(n => `<button class="dpt ${pr.d && n <= pr.d ? 'on' : ''} ${pr.d === n ? 'cur' : ''}" data-a="diff" data-s="${s.id}" data-n="${n}" aria-label="קושי ${n}"><span>${n}</span></button>`).join('')}</div></div>
         <div class="setact">${pr.done ? `<button class="sec grow" data-a="undoSet" data-s="${s.id}">✓ הושלם (ביטול)</button>` : `<button class="grow" data-a="doneSet" data-ex="${ex.id}" data-s="${s.id}">הושלם</button>`}</div></div>`;
     }).join('');
@@ -360,9 +391,9 @@ function vWorkout(w) {
     return `<div class="card">
       ${E ? `<div class="row"><input class="grow" style="width:auto" data-f="exname" data-ex="${ex.id}" value="${h(ex.name)}" placeholder="שם התרגיל" aria-label="שם התרגיל"><button class="del" data-a="delEx" data-ex="${ex.id}">מחיקה</button></div>
         <div class="row" style="margin-top:6px"><label style="margin:0">מנוחה בין סטים (שניות)</label><input style="width:90px" inputmode="numeric" data-f="exrest" data-ex="${ex.id}" value="${h(ex.rest)}"></div>`
-        : `<div class="row sp"><h3>${h(ex.name)}</h3><span class="row"><span class="pill">${exDone(ex) ? '✓' : ex.sets.filter(s => prog(s.id).done).length + '/' + ex.sets.length}</span></span></div>`}
-      ${hint}${sets}
-      ${E ? `<button class="sec sm" data-a="addSet" data-ex="${ex.id}">+ סט</button>` : `<button class="ghost sm link histbtn" data-a="hist" data-ex="${ex.id}">גרף והיסטוריה</button>${histHtml}`}
+        : `<button class="exhead" data-a="toggleEx" data-ex="${ex.id}" aria-expanded="${open}"><h3>${h(ex.name)}</h3><span class="row"><span class="pill ${exDone(ex) ? 'ok' : ''}">${exDone(ex) ? '✓ הושלם' : ex.sets.filter(s => prog(s.id).done).length + '/' + ex.sets.length + ' סטים'}</span><span class="chev ${open ? 'up' : ''}" aria-hidden="true"></span></span></button>`}
+      ${E || open ? `${hint}${sets}
+      ${E ? `<button class="sec sm" data-a="addSet" data-ex="${ex.id}">+ סט</button>` : `<div class="row sp" style="margin-top:6px"><button class="sec sm" data-a="addSet" data-ex="${ex.id}">+ סט</button><button class="ghost sm link histbtn" data-a="hist" data-ex="${ex.id}">גרף והיסטוריה</button></div>${histHtml}`}` : (sg ? '<div class="mute" style="color:#e5484d;margin-top:4px">⬆ זמן להעלות משקל</div>' : '')}
     </div>`;
   }).join('');
   return `${head}${title}<p></p>${exs || `<p class="empty">${E ? '' : 'אין עדיין תרגילים. לחצי על "עריכה" כדי להוסיף.'}</p>`}
@@ -379,13 +410,14 @@ function vMenu() {
     <p class="mute" style="margin-top:6px">בתפריט ${r0(planned.k)} מתוך ${p.kcal} קלוריות${p.protein ? ` · ${r0(planned.p)} מתוך ${p.protein} ג׳ חלבון` : ''} ${tgt ? '· יעדי הארוחות יחד: ' + r0(tgt) : ''}</p></div>` : '';
   const meals = S.meals.map((m, mi) => {
     const mm = mealMac(m), on = !!S.day.eaten[m.id];
+    const open = !!ui.openMeal[m.id];
     return `<div class="card tint c${mi % 5 + 1}" data-meal="${m.id}">
-      <div class="row sp"><button class="ghost row" style="padding:0;color:var(--ink)" data-a="eat" data-id="${m.id}"><span class="chk ${on ? 'on' : ''}">${on ? '✓' : ''}</span><h3>${h(m.name)}</h3></button>
-        <span class="pill ${on ? 'ok' : ''}">${on ? 'נאכלה' : 'לא נאכלה'}</span></div>
-      <div style="margin:10px 0">${macroCells(mm, {k: num(m.tk), p: num(m.tp)})}</div>
+      <div class="row" style="flex-wrap:nowrap"><button class="ghost" style="padding:0;min-height:44px" data-a="eat" data-id="${m.id}" aria-label="${on ? 'ביטול סימון' : 'סימון שנאכלה'}"><span class="chk ${on ? 'on' : ''}">${on ? '✓' : ''}</span></button>
+        <button class="exhead grow" data-a="toggleMeal" data-m="${m.id}" aria-expanded="${open}"><span><h3>${h(m.name)}</h3><span class="mute" style="font-size:13px">${m.items.length} פריטים · ${r0(mm.k)} קלוריות${num(m.tk) ? ' / ' + num(m.tk) : ''} · חלבון ${r0(mm.p)}</span></span><span class="row"><span class="pill ${on ? 'ok' : ''}">${on ? 'נאכלה' : 'לא נאכלה'}</span><span class="chev ${open ? 'up' : ''}" aria-hidden="true"></span></span></button></div>
+      ${open ? `<div style="margin:10px 0">${macroCells(mm, {k: num(m.tk), p: num(m.tp)})}</div>
       ${m.items.map(it => { const f = food(it.food), x = mac(f, it.q);
         return `<div class="irow"><button class="iline" data-a="editItem" data-m="${m.id}" data-it="${it.id}"><b>${h(f.n)}</b> · ${qtyLabel(f, it.q)} · ${r0(x.k)} קלוריות · חלבון ${r0(x.p)} · שומן ${r0(x.f)} · פחמימה ${r0(x.c)}</button><button class="iswap" data-a="swap" data-m="${m.id}" data-it="${it.id}" aria-label="החלפת ${h(f.n)} לפי קלוריות"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h14l-4-4M20 16H6l4 4"/></svg></button></div>`; }).join('')}
-      <div class="row sp" style="margin-top:8px"><button class="sec sm" data-a="addItem" data-m="${m.id}">+ פריט</button><button class="ghost sm" data-a="editMeal" data-m="${m.id}">יעד ועריכה</button></div>
+      <div class="row sp" style="margin-top:8px"><button class="sec sm" data-a="addItem" data-m="${m.id}">+ פריטים</button><button class="ghost sm" data-a="editMeal" data-m="${m.id}">יעד ועריכה</button></div>` : ''}
     </div>`;
   }).join('');
   return `<div class="band bdots sticky top"><h2 class="tt">תפריט יומי</h2><div class="mute" style="text-align:start;margin-top:4px">אכלתי היום:</div><div style="margin-top:6px">${macroCells(eaten, {k: p.kcal, p: p.protein})}</div>
@@ -408,6 +440,7 @@ function vRec() {
     if (!r) { ui.rid = null; return vRec(); }
     if (ui.redit) return `<div class="row sp"><button class="ghost" data-a="recBack">→ חזרה</button></div>
       <div class="card"><label for="rn">שם המתכון</label><input id="rn" value="${h(r.name)}">
+      <label for="rc">תיקייה</label><select id="rc">${catOpts(r.cat)}</select>
       <label>מצרכים</label><div id="ings">${(r.ing.length ? r.ing : [{n: '', a: ''}]).map(ingRow).join('')}</div>
       <button class="sec sm" data-a="addIng">+ מצרך</button>
       <label for="rt">אופן ההכנה</label><textarea id="rt">${h(r.text)}</textarea></div>
@@ -415,12 +448,27 @@ function vRec() {
       <button class="del" style="width:100%" data-a="delRec">מחיקת המתכון</button>`;
     return `<div class="row sp"><button class="ghost" data-a="recBack">→ חזרה</button><button class="sec sm" data-a="recEdit">עריכה</button></div>
       <h1>${h(r.name)}</h1>
+      <div class="row" style="margin-bottom:12px"><label for="rmv" style="margin:0">תיקייה:</label><select id="rmv" style="width:auto;flex:1" data-f="rmove" data-id="${r.id}">${catOpts(r.cat)}</select></div>
       <div class="card"><h2>מצרכים</h2>${r.ing.length ? r.ing.map(i => `<div class="row sp item"><span>${h(i.n)}</span><b>${h(i.a)}</b></div>`).join('') : '<p class="mute">לא הוזנו מצרכים</p>'}</div>
       <div class="card"><h2>אופן ההכנה</h2><p style="white-space:pre-wrap">${h(r.text) || '<span class="mute">אין טקסט</span>'}</p></div>`;
   }
+  const cats = S.recCats || [], cn = id => (cats.find(c => c.id === id) || {}).name;
+  if (ui.rcat !== 'all' && ui.rcat !== 'none' && !cats.some(c => c.id === ui.rcat)) ui.rcat = 'all';
+  const hasNone = S.recipes.some(r => !cn(r.cat));
+  const list = S.recipes.filter(r => ui.rcat === 'all' || (ui.rcat === 'none' ? !cn(r.cat) : r.cat === ui.rcat));
   return `<section class="band br top small"><h2 class="tt">מתכונים</h2></section>
-  ${S.recipes.map((r, ri) => `<button class="card tint c${ri % 5 + 1}" style="width:100%;color:var(--ink);height:auto;text-align:start;display:block" data-a="openRec" data-id="${r.id}"><h3>${h(r.name)}</h3><span class="mute">${r.ing.length} מצרכים</span></button>`).join('') || '<p class="empty">עוד אין מתכונים</p>'}
+  <div class="chips" role="tablist">${[['all', 'הכל'], ...cats.map(c => [c.id, c.name]), ...(hasNone ? [['none', 'בלי תיקייה']] : [])].map(([k, l]) => `<button class="chip ${ui.rcat === k ? 'on' : ''}" role="tab" aria-selected="${ui.rcat === k}" data-a="rcat" data-k="${k}">${h(l)}</button>`).join('')}<button class="chip edit" data-a="recCats">✎ תיקיות</button></div>
+  ${list.map((r, ri) => `<button class="card tint c${ri % 5 + 1}" style="width:100%;color:var(--ink);height:auto;text-align:start;display:block" data-a="openRec" data-id="${r.id}"><h3>${h(r.name)}</h3><span class="mute">${r.ing.length} מצרכים${ui.rcat === 'all' && cn(r.cat) ? ' · ' + h(cn(r.cat)) : ''}</span></button>`).join('') || `<p class="empty">${S.recipes.length ? 'אין מתכונים בתיקייה הזו' : 'עוד אין מתכונים'}</p>`}
   <button style="width:100%" data-a="addRec">+ מתכון חדש</button><p></p><button class="ghost link" style="width:100%" data-a="importBox" data-k="recipe">העלאת מתכון מתמונה</button>`;
+}
+const catOpts = cur => `<option value="">בלי תיקייה</option>` + (S.recCats || []).map(c => `<option value="${c.id}" ${cur === c.id ? 'selected' : ''}>${h(c.name)}</option>`).join('');
+function recCatEditor(focusLast) {
+  $('#modal').innerHTML = `<div class="modal" data-a="closeModal"><div class="sheet" data-stop="1">
+    <div class="row sp"><h2 style="margin:0">תיקיות מתכונים</h2><button class="ghost" data-a="closeModal">סיום</button></div>
+    <p class="mute">משנים שם בלחיצה על השם. כדי להעביר מתכון, פותחים אותו ובוחרים תיקייה.</p>
+    ${(S.recCats || []).map(c => `<div class="row" style="margin-bottom:8px;flex-wrap:nowrap"><input class="grow" style="width:auto" data-f="rcname" data-id="${c.id}" value="${h(c.name)}" aria-label="שם התיקייה"><span class="mute">${S.recipes.filter(r => r.cat === c.id).length}</span><button class="del" data-a="rcDel" data-id="${c.id}" aria-label="מחיקת ${h(c.name)}">✕</button></div>`).join('') || '<p class="empty">אין תיקיות</p>'}
+    <button class="sec" style="width:100%" data-a="rcAdd">+ תיקייה חדשה</button></div></div>`;
+  if (focusLast) { const ins = document.querySelectorAll('#modal [data-f=rcname]'); const l = ins[ins.length - 1]; if (l) { l.focus(); l.select(); } }
 }
 const ingRow = i => `<div class="row ing" style="margin-bottom:6px"><input class="grow" style="width:auto" placeholder="מצרך" value="${h(i.n)}" data-ing="n"><input style="width:110px" placeholder="כמות" value="${h(i.a)}" data-ing="a"><button class="del" data-a="delIng" aria-label="מחיקה">✕</button></div>`;
 
@@ -434,7 +482,7 @@ function vSettings() {
     <div class="grid2"><div><label for="s-wake">שעת קימה</label><input id="s-wake" type="time" value="${h(p.wake)}"></div><div><label for="s-sleep">שעת שינה</label><input id="s-sleep" type="time" value="${h(p.sleep)}"></div></div>
     <div class="grid2"><div><label for="s-k">קלוריות יומיות</label><input id="s-k" type="number" value="${p.kcal || ''}"></div><div><label for="s-p">חלבון יומי (ג׳)</label><input id="s-p" type="number" value="${p.protein || ''}"></div></div>
     <p></p><button style="width:100%">שמירה</button></form>
-  <div class="card"><h2>תזכורות מים</h2><p>השעות שלך: ${bottleTimes().join(' · ')}</p>${remindHow()}</div>
+  <div class="card"><h2>תזכורות מים</h2><p>השעות שלך: ${bottleTimes().join(' · ')}</p>${icsHow()}</div>
   <div class="card"><h2>צבע האפליקציה</h2><div class="row">${Object.entries(THEMES).map(([k, t]) => `<button class="swatch ${(p.theme || 'purple') === k ? 'on' : ''}" style="background:${t[1]}" data-a="setTheme" data-k="${k}">${t[0]}</button>`).join('')}</div><p class="mute" style="font-size:13px;margin-top:10px">* כדי שגם האייקון במסך הבית יקבל את הצבע החדש, מוחקים אותו ממסך הבית ומוסיפים שוב מספארי. הנתונים לא נמחקים.</p></div>
   <div class="card"><h2>גיבוי</h2><p class="mute">כל הנתונים נשמרים רק בטלפון הזה. כדאי לשמור קובץ גיבוי מדי פעם.</p>
     <div class="row"><button data-a="export">שמירת קובץ גיבוי</button><button class="sec" data-a="copyBackup">העתקה</button>
@@ -475,7 +523,7 @@ function render() {
   app.innerHTML = ({home: vHome, work: vWork, menu: vMenu, rec: vRec, foods: vFoods, settings: vSettings}[ui.tab] || vHome)();
   renderNav(); renderTimer();
   window.scrollTo(0, same ? y : 0); render.last = ui.tab + ui.wid + ui.rid;
-  if (ui.scrollMeal) { const el = document.querySelector(`[data-meal="${ui.scrollMeal}"]`); ui.scrollMeal = null; if (el) el.scrollIntoView({block: 'center'}); }
+  if (ui.scrollMeal) { const el = document.querySelector(`[data-meal="${ui.scrollMeal}"]`); ui.scrollMeal = null; if (el) { const band = document.querySelector('.band.sticky'), off = band ? band.getBoundingClientRect().height : 0; window.scrollTo(0, Math.max(0, el.getBoundingClientRect().top + window.scrollY - off - 10)); } }
 }
 
 /* ---------- טיימר מנוחה ---------- */
@@ -536,18 +584,8 @@ function celebrate(title, text) {
 function foodPicker(m, it) {
   const meal = S.meals.find(x => x.id === m), item = it && meal.items.find(x => x.id === it);
   const cur = item && food(item.food), kcal = item ? mac(cur, item.q).k : 0;
-  ui.pick = {m, it, cat: cur ? cur.cat : 'all', q: ''};
+  ui.pick = {m, it, cat: cur ? cur.cat : 'all', q: '', basket: []};
   drawPicker(kcal, cur);
-}
-function qtyStep(f) {
-  ui.pick.fid = f.id;
-  const q0 = f.u === 'g' ? 100 : 1, x = mac(f, q0);
-  $('#modal').innerHTML = `<div class="modal" data-a="closeModal"><div class="sheet" data-stop="1">
-    <div class="row sp"><button class="ghost" data-a="qtyBack">→ חזרה</button><button class="ghost" data-a="closeModal">סגירה</button></div>
-    <h2>${h(f.n)}</h2>
-    <label for="qq">${f.u === 'g' ? 'כמה גרם' : 'כמה ' + h(f.ul || 'יחידות')}</label><input id="qq" inputmode="decimal" value="${q0}">
-    <p class="mute" id="qmac" style="margin-top:8px">${r0(x.k)} קלוריות · חלבון ${r1(x.p)} · שומן ${r1(x.f)} · פחמימה ${r1(x.c)}</p>
-    <button style="width:100%" data-a="qtyOk">אישור</button></div></div>`;
 }
 function drawPicker(kcal, cur) {
   const P = ui.pick, q = P.q.trim();
@@ -557,9 +595,26 @@ function drawPicker(kcal, cur) {
     ${cur ? `<p class="mute">ההחלפה שומרת על ${r0(kcal)} קלוריות ומחשבת כמה לשים.</p>` : ''}
     <input id="pq" placeholder="חיפוש" value="${h(P.q)}" style="margin:8px 0">
     <div class="row" style="overflow-x:auto;flex-wrap:nowrap;padding-bottom:6px">${[['all', 'הכל'], ...Object.entries(CATS)].map(([k, l]) => `<button class="sm ${P.cat === k ? '' : 'sec'}" style="flex:none" data-a="pcat" data-k="${k}">${l}</button>`).join('')}</div>
-    <div class="list">${list.map(f => `<button class="opt" style="height:auto;padding:10px 4px" data-a="pick" data-id="${f.id}"><span>${h(f.n)}</span><span class="mute">${cur ? qtyLabel(f, qtyFor(f, kcal)) : (f.u === 'g' ? r0(f.k) + ' ל־100ג׳' : r0(f.k) + ' ל' + h(f.ul))}</span></button>`).join('') || '<p class="empty">לא נמצא. אפשר להוסיף מזון בבנק המזונות.</p>'}</div>
+    ${cur ? '' : `<p class="mute" style="margin:0 0 6px">אפשר לבחור כמה מזונות, לקבוע כמות לכל אחד, ובסוף ללחוץ "הוספה לארוחה".</p>`}
+    <div class="list">${list.map(f => { const inB = !cur && P.basket.some(b => b.fid === f.id); return `<button class="opt ${inB ? 'inb' : ''}" style="height:auto;padding:10px 4px" data-a="pick" data-id="${f.id}"><span>${inB ? '✓ ' : ''}${h(f.n)}</span><span class="mute">${cur ? qtyLabel(f, qtyFor(f, kcal)) : (f.u === 'g' ? r0(f.k) + ' ל־100ג׳' : r0(f.k) + ' ל' + h(f.ul))}</span></button>`; }).join('') || '<p class="empty">לא נמצא. אפשר להוסיף מזון בבנק המזונות.</p>'}</div>
+    ${cur ? '' : `<div class="basket" id="basket">${basketHtml()}</div>`}
   </div></div>`;
   ui.pick.kcal = kcal; ui.pick.cur = cur;
+}
+const bmac = b => { const x = mac(food(b.fid), num(b.q)); return `${r0(x.k)} קל׳ · חלבון ${r1(x.p)}`; };
+function basketHtml() {
+  const B = ui.pick.basket;
+  if (!B.length) return '<p class="mute" style="margin:0;text-align:center">עוד לא נבחרו מזונות</p>';
+  const tot = B.reduce((t, b) => add(t, mac(food(b.fid), num(b.q))), Z());
+  return `<div class="bhead"><b>נבחרו ${B.length}</b><span class="mute">${r0(tot.k)} קלוריות · חלבון ${r0(tot.p)}</span></div>
+    <div class="blist">${B.map((b, i) => { const f = food(b.fid); return `<div class="brow"><span class="grow"><b>${h(f.n)}</b><br><span class="mute" data-bm="${i}">${bmac(b)}</span></span><input inputmode="decimal" data-bq="${i}" value="${h(b.q)}" aria-label="כמות ${h(f.n)}"><span class="mute bu">${f.u === 'g' ? 'גרם' : h(f.ul || 'יח׳')}</span><button class="del" data-a="bdel" data-i="${i}" aria-label="הסרה">✕</button></div>`; }).join('')}</div>
+    <button style="width:100%;margin-top:8px" data-a="basketOk">הוספה לארוחה (${B.length})</button>`;
+}
+function redrawPicker(focusNew) {
+  const sh = $('#modal .sheet'), ls = $('#modal .list'), st = sh ? sh.scrollTop : 0, lt = ls ? ls.scrollTop : 0;
+  drawPicker(ui.pick.kcal, ui.pick.cur);
+  const sh2 = $('#modal .sheet'), ls2 = $('#modal .list'); if (sh2) sh2.scrollTop = st; if (ls2) ls2.scrollTop = lt;
+  if (focusNew) { const ins = document.querySelectorAll('#basket [data-bq]'); const last = ins[ins.length - 1]; if (last) { try { last.focus({preventScroll: true}); last.select(); } catch (e) {} } }
 }
 function foodEditor(id, cat) {
   const f = id ? S.foods.find(x => x.id === id) : {n: '', cat: cat || 'protein', u: 'g', k: '', p: '', f: '', c: '', ul: ''};
@@ -647,8 +702,17 @@ const act = {
     closeModal();
     const parts = [nW && nW + ' אימונים', nM && nM + ' ארוחות', nR && nR + ' מתכונים'].filter(Boolean); toast(parts.length ? 'נוספו ' + parts.join(' ו־') : 'לא נמצא מה לייבא');
   },
-  remindHelp: () => { $('#modal').innerHTML = `<div class="modal" data-a="closeModal"><div class="sheet" data-stop="1"><div class="row sp"><h2 style="margin:0">תזכורות מים באייפון</h2><button class="ghost" data-a="closeModal">סגירה</button></div><p>השעות שלך: ${bottleTimes().join(' · ')}</p>${remindHow()}</div></div>`; return 'nr'; },
+  remindHelp: () => { $('#modal').innerHTML = `<div class="modal" data-a="closeModal"><div class="sheet" data-stop="1"><div class="row sp"><h2 style="margin:0">תזכורות מים באייפון</h2><button class="ghost" data-a="closeModal">סגירה</button></div><p>השעות שלך: ${bottleTimes().join(' · ')}</p>${icsHow()}</div></div>`; return 'nr'; },
   setTheme: d => { S.profile.theme = d.k; applyTheme(); },
+  toggleEx: d => { ui.openEx[d.ex] = !ui.openEx[d.ex]; },
+  toggleMeal: d => { ui.openMeal[d.m] = !ui.openMeal[d.m]; },
+  addCardio: () => { const w = {id: uid(), type: 'cardio', name: 'אירובי', ex: []}; S.workouts.push(w); ui.wid = w.id; ui.edit = false; },
+  cardioDone: d => { const p = S.week.prog['c_' + d.id] || (S.week.prog['c_' + d.id] = {}); p.done = !p.done; const mi = $('#cmin'); if (mi) p.min = mi.value.trim(); if (p.done) { const all = S.workouts.filter(wDone).length >= S.profile.goal; const w = W(); celebrate(`כל הכבוד ${first()}`, all ? 'השלמת את כל האימונים של השבוע' : `סיימת את ${w ? w.name : 'האימון'}`); } },
+  rcat: d => { ui.rcat = d.k; },
+  recCats: () => { recCatEditor(); return 'nr'; },
+  rcAdd: () => { S.recCats.push({id: uid(), name: 'תיקייה חדשה'}); save(); recCatEditor(true); return 'nr'; },
+  rcDel: d => { const c = S.recCats.find(x => x.id === d.id); confirmBox(`למחוק את התיקייה "${c ? c.name : ''}"? המתכונים שבה לא יימחקו.`, () => { S.recCats = S.recCats.filter(x => x.id !== d.id); S.recipes.forEach(r => { if (r.cat === d.id) r.cat = ''; }); if (ui.rcat === d.id) ui.rcat = 'all'; }); return 'nr'; },
+  ics: () => { makeIcs(); return 'nr'; },
   addW: () => { const w = {id: uid(), name: 'אימון ' + (S.workouts.length + 1), ex: []}; S.workouts.push(w); ui.wid = w.id; ui.edit = true; },
   delW: () => confirmBox('למחוק את האימון?', () => { S.workouts = S.workouts.filter(w => w.id !== ui.wid); ui.wid = null; ui.edit = false; }),
   addEx: () => { W().ex.push({id: uid(), name: 'תרגיל חדש', rest: 90, sets: [{id: uid(), w: '', r: ''}, {id: uid(), w: '', r: ''}, {id: uid(), w: '', r: ''}]}); },
@@ -677,25 +741,27 @@ const act = {
   pcat: d => { ui.pick.cat = d.k; drawPicker(ui.pick.kcal, ui.pick.cur); },
   pick: d => {
     const P = ui.pick, m = MEAL(P.m), f = food(d.id);
-    if (P.it) { const it = m.items.find(i => i.id === P.it); it.food = f.id; it.q = qtyFor(f, P.kcal); closeModal(); ui.scrollMeal = P.m; return; }
-    qtyStep(f);
+    if (P.it) { const it = m.items.find(i => i.id === P.it); it.food = f.id; it.q = qtyFor(f, P.kcal); closeModal(); ui.openMeal[P.m] = true; ui.scrollMeal = P.m; return; }
+    const i = P.basket.findIndex(b => b.fid === f.id);
+    if (i >= 0) P.basket.splice(i, 1); else P.basket.push({fid: f.id, q: f.u === 'g' ? 100 : 1});
+    redrawPicker(i < 0);
     return 'nr';
   },
-  qtyOk: () => {
-    const P = ui.pick, m = MEAL(P.m), f = food(P.fid), q = Math.max(0, num($('#qq').value));
-    if (q > 0) m.items.push({id: uid(), food: f.id, q});
-    closeModal(); ui.scrollMeal = P.m;
+  bdel: d => { ui.pick.basket.splice(+d.i, 1); redrawPicker(); return 'nr'; },
+  basketOk: () => {
+    const P = ui.pick, m = MEAL(P.m);
+    for (const b of P.basket) { const q = Math.max(0, num(b.q)); if (q > 0) m.items.push({id: uid(), food: b.fid, q}); }
+    closeModal(); ui.openMeal[P.m] = true; ui.scrollMeal = P.m;
   },
-  qtyBack: () => { drawPicker(ui.pick.kcal, ui.pick.cur); return 'nr'; },
   editFood: d => foodEditor(d.id, d.cat),
   delFood: () => confirmBox('למחוק את המזון מהבנק?', () => { S.foods = S.foods.filter(f => f.id !== ui.fid); }),
   openRec: d => { ui.rid = d.id; ui.redit = false; },
-  addRec: () => { const r = {id: uid(), name: 'מתכון חדש', ing: [], text: ''}; S.recipes.push(r); ui.rid = r.id; ui.redit = true; },
+  addRec: () => { const r = {id: uid(), name: 'מתכון חדש', ing: [], text: '', cat: ui.rcat !== 'all' && ui.rcat !== 'none' ? ui.rcat : ''}; S.recipes.push(r); ui.rid = r.id; ui.redit = true; },
   recBack: () => { if (ui.redit) act.recSave(); ui.rid = null; ui.redit = false; },
   recEdit: () => { ui.redit = true; },
   recSave: () => {
     const r = S.recipes.find(x => x.id === ui.rid); if (!r || !$('#rn')) return;
-    r.name = $('#rn').value.trim() || 'מתכון'; r.text = $('#rt').value;
+    r.name = $('#rn').value.trim() || 'מתכון'; r.text = $('#rt').value; if ($('#rc')) r.cat = $('#rc').value;
     r.ing = [...document.querySelectorAll('.ing')].map(e => ({n: e.querySelector('[data-ing=n]').value.trim(), a: e.querySelector('[data-ing=a]').value.trim()})).filter(i => i.n);
     ui.redit = false;
   },
@@ -724,14 +790,14 @@ document.addEventListener('click', async e => {
   e.preventDefault();
   const res = await fn(el.dataset, el);
   if (res === 'nr' || !S) { if (!S) render(); return; }
-  save(); if ($('#modal').innerHTML === '' || el.dataset.a === 'pcat') render(); else if (!/^(addItem|swap|pick|qtyBack|editItem|importBox|remindHelp|editMeal|editFood|pcat|delW|delEx|delMeal|delFood|delRec|resetAll)$/.test(el.dataset.a)) render();
+  save(); if ($('#modal').innerHTML === '' || el.dataset.a === 'pcat') render(); else if (!/^(addItem|swap|pick|bdel|editItem|importBox|remindHelp|editMeal|editFood|pcat|delW|delEx|delMeal|delFood|delRec|resetAll)$/.test(el.dataset.a)) render();
 });
 
-const DEFNAME = /^(אימון \d+|תרגיל חדש|ארוחה חדשה|מתכון חדש)$/;
-document.addEventListener('focusin', e => { const t = e.target; if ((t.dataset.f === 'wname' || t.dataset.f === 'exname' || t.id === 'mn' || t.id === 'rn') && DEFNAME.test(t.value)) { t.dataset.def = t.value; t.placeholder = t.value; t.value = ''; } });
+const DEFNAME = /^(אימון \d+|תרגיל חדש|ארוחה חדשה|מתכון חדש|אירובי|תיקייה חדשה)$/;
+document.addEventListener('focusin', e => { const t = e.target; if ((t.dataset.f === 'wname' || t.dataset.f === 'exname' || t.dataset.f === 'rcname' || t.id === 'mn' || t.id === 'rn') && DEFNAME.test(t.value)) { t.dataset.def = t.value; t.placeholder = t.value; t.value = ''; } });
 document.addEventListener('focusout', e => { const t = e.target; if (t.dataset.def && t.value === '') t.value = t.dataset.def; delete t.dataset.def; });
 document.addEventListener('input', e => {
-  if (e.target.id === 'qq') { const f = food(ui.pick.fid), x = mac(f, Math.max(0, num(e.target.value))); $('#qmac').textContent = `${r0(x.k)} קלוריות · חלבון ${r1(x.p)} · שומן ${r1(x.f)} · פחמימה ${r1(x.c)}`; return; }
+  if (e.target.dataset.bq != null) { const i = +e.target.dataset.bq, b = ui.pick.basket[i]; if (!b) return; b.q = e.target.value; const m = $(`[data-bm="${i}"]`); if (m) m.textContent = bmac(b); const B = ui.pick.basket, tot = B.reduce((t, x) => add(t, mac(food(x.fid), num(x.q))), Z()), hd = $('#basket .bhead .mute'); if (hd) hd.textContent = `${r0(tot.k)} קלוריות · חלבון ${r0(tot.p)}`; return; }
   if (e.target.id === 'pq') { ui.pick.q = e.target.value; const pos = e.target.selectionStart; drawPicker(ui.pick.kcal, ui.pick.cur); const n = $('#pq'); n.focus(); try { n.setSelectionRange(pos, pos); } catch (x) {} }
 });
 
@@ -742,6 +808,9 @@ document.addEventListener('change', e => {
   const v = t.value;
   if (d.f === 'wname') { W().name = v.trim() || 'אימון'; save(); return; }
   else if (d.f === 'exname') { EX(d.ex).name = v.trim() || 'תרגיל'; save(); return; }
+  else if (d.f === 'cmin') { const p = S.week.prog['c_' + d.w] || (S.week.prog['c_' + d.w] = {}); p.min = v.trim(); save(); return; }
+  else if (d.f === 'rcname') { const c = S.recCats.find(x => x.id === d.id); if (c) c.name = v.trim() || c.name; save(); render(); return; }
+  else if (d.f === 'rmove') { const r = S.recipes.find(x => x.id === d.id); if (r) r.cat = v; save(); render(); toast('המתכון הועבר'); return; }
   else if (d.f === 'exrest') { EX(d.ex).rest = num(v) || 90; save(); return; }
   else if (d.f === 'sw' || d.f === 'sr') { const s = SET(EX(d.ex), d.s); s[d.f === 'sw' ? 'w' : 'r'] = v.trim(); const p = S.week.prog[d.s]; if (p && p.done) p[d.f === 'sw' ? 'w' : 'r'] = v.trim(); save(); return; }
   else if (d.f === 'iq' || d.f === 'ik') {
@@ -765,7 +834,7 @@ document.addEventListener('submit', e => {
     S = {v: 1, profile: {first: V('o-name'), last: V('o-last'), name: V('o-name') + ' ' + V('o-last'), goal: n, water: num(V('o-water')) || 3, wake: V('o-wake') || '07:00', sleep: V('o-sleep') || '23:00', kcal: num(V('o-k')) || 0, protein: num(V('o-p')) || 0},
       workouts: Array.from({length: n}, (_, i) => ({id: uid(), name: 'אימון ' + (i + 1), ex: []})),
       meals: ['ארוחת בוקר', 'ארוחת צהריים', 'ארוחת ערב'].map(x => ({id: uid(), name: x, tk: '', tp: '', items: []})),
-      foods: JSON.parse(JSON.stringify(DEFAULT_FOODS.concat(NEW_FOODS))), foodsV: 2, recipes: [], history: [], day: null, week: null};
+      foods: JSON.parse(JSON.stringify(DEFAULT_FOODS.concat(NEW_FOODS))), foodsV: 3, recCats: REC_CATS.map(n => ({id: uid(), name: n})), recipes: [], history: [], day: null, week: null};
     checkResets(); waterTick(true); save(); ui.tab = 'home';
   } else if (id === 'prof') {
     Object.assign(S.profile, {first: V('s-name') || first(), last: V('s-last'), name: (V('s-name') || first()) + ' ' + V('s-last'), goal: Math.max(1, num(V('s-goal')) || 1), water: num(V('s-water')) || 2, wake: V('s-wake'), sleep: V('s-sleep'), kcal: num(V('s-k')) || 0, protein: num(V('s-p')) || 0});
@@ -792,7 +861,8 @@ function importFile(file) {
 
 /* ---------- הפעלה ---------- */
 S = load();
-if (S && S.foods && !(S.foodsV >= 2)) { for (const f of NEW_FOODS) if (!S.foods.some(x => x.id === f.id)) S.foods.push({...f}); S.foodsV = 2; try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} }
+if (S && S.foods && !(S.foodsV >= 3)) { for (const f of NEW_FOODS) if ((!(S.foodsV >= 2) || V3_FOODS.includes(f.id)) && !S.foods.some(x => x.id === f.id)) S.foods.push({...f}); S.foodsV = 3; try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} }
+if (S && S.profile && !S.recCats) { S.recCats = REC_CATS.map(n => ({id: uid(), name: n})); try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} }
 if (S) { checkResets(); waterTick(true); }
 render();
 setInterval(() => { if (!S || !S.profile) return; const ch = checkResets(); waterTick(false); if ((ch || ui.tab === 'home') && !$('#modal').innerHTML && !document.activeElement.matches('input,textarea,select')) render(); }, 30000);
