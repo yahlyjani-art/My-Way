@@ -130,9 +130,10 @@ let S, mem = null;
 function load() {
   try { const t = localStorage.getItem(KEY); return t ? JSON.parse(t) : null; } catch (e) { return mem; }
 }
-function save() {
+function saveRaw() {
   try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { mem = JSON.parse(JSON.stringify(S)); }
 }
+function save() { if (S) S.upd = Date.now(); saveRaw(); cloudQueue(); }
 const ui = {tab: 'home', wid: null, edit: false, rid: null, redit: false, hist: {}, timer: null, openEx: {}, openMeal: {}, rcat: 'all'};
 
 /* ---------- איפוסים ---------- */
@@ -147,7 +148,7 @@ function checkResets() {
     S.week = {start: ws, prog: {}};
     changed = true;
   }
-  if (changed) save();
+  if (changed) saveRaw();
   return changed;
 }
 function archiveWeek() {
@@ -271,7 +272,7 @@ function waterTick(silent) {
   const w = waterNow();
   if (w.boundary > S.day.lastNote) {
     if (!silent && w.boundary > 0 && w.boundary <= w.n) notify('זמן לסיים בקבוק 💧', `עכשיו את אמורה לסיים בקבוק ${w.boundary} מתוך ${w.n}`);
-    S.day.lastNote = w.boundary; save();
+    S.day.lastNote = w.boundary; saveRaw();
   }
 }
 
@@ -299,6 +300,7 @@ const closeModal = () => { $('#modal').innerHTML = ''; };
 /* ---------- מסכים ---------- */
 function vOnboard() {
   return `<div class="band" style="text-align:center"><h1>ברוכה הבאה</h1><p>כמה פרטים קצרים ונתחיל</p></div>
+  ${cloud.on ? `<div class="card" style="text-align:center">${cloud.user ? `<p class="mute">מחוברת בתור <bdi>${h(cloud.user.email || '')}</bdi>. ממלאים פרטים פעם אחת והם יישמרו בחשבון.</p>` : `<p style="margin:0 0 8px">כבר יש לך חשבון?</p><button class="sec" style="width:100%" data-a="authOpen" data-k="in">התחברות</button><p class="mute" style="font-size:13px;margin-top:8px">או ממלאים פרטים כאן למטה, ואפשר להירשם אחר כך</p>`}</div>` : ''}
   <form class="card" id="onb">
     <div class="grid2"><div><label for="o-name">שם פרטי <span class="req">*</span></label><input id="o-name" required autocomplete="given-name"></div><div><label for="o-last">שם משפחה <span class="req">*</span></label><input id="o-last" required autocomplete="family-name"></div></div>
     <label for="o-w">כמות אימונים רצויים בשבוע <span class="req">*</span></label><input id="o-w" type="number" inputmode="numeric" min="1" max="14" value="3" required>
@@ -331,6 +333,7 @@ function vHome() {
     <p>${status}</p>
     ${w.exp > 0 && w.exp < w.goal ? `<p class="mute">${behind > 0 ? `את מאחור ב־${behind} ${behind === 1 ? 'בקבוק' : 'בקבוקים'}` : behind < 0 ? 'את לפני הזמן, כל הכבוד' : 'את בדיוק בזמן'} · בקבוק כל ${r0(w.per)} דקות</p>` : ''}
   </section>
+  ${cloudBanner()}
   ${!standalone() ? `<p class="mute" style="font-size:13px">* להתקנה כאפליקציה: בספארי לוחצים על כפתור השיתוף ואז "הוספה למסך הבית".</p>` : ''}
   <div class="card"><h3>שעות הבקבוקים שלך</h3><p style="margin:6px 0">${bottleTimes().map((t, i) => `<span class="pill" style="margin:2px">${i + 1} · ${t}</span>`).join(' ')}</p><button class="ghost link sm" style="padding:0" data-a="remindHelp">הוספת תזכורות לאייפון</button></div>
   ${false ? `<div class="card"><p>תזכורת לטלפון בכל פעם שצריך לסיים חצי ליטר.</p>${note}<p class="mute" style="margin-top:6px">באייפון זה עובד רק אחרי הוספה למסך הבית, וכשהאפליקציה פתוחה או ברקע.</p></div>` : ''}
@@ -484,6 +487,7 @@ function vSettings() {
     <p></p><button style="width:100%">שמירה</button></form>
   <div class="card"><h2>תזכורות מים</h2><p>השעות שלך: ${bottleTimes().join(' · ')}</p>${icsHow()}</div>
   <div class="card"><h2>צבע האפליקציה</h2><div class="row">${Object.entries(THEMES).map(([k, t]) => `<button class="swatch ${(p.theme || 'purple') === k ? 'on' : ''}" style="background:${t[1]}" data-a="setTheme" data-k="${k}">${t[0]}</button>`).join('')}</div><p class="mute" style="font-size:13px;margin-top:10px">* כדי שגם האייקון במסך הבית יקבל את הצבע החדש, מוחקים אותו ממסך הבית ומוסיפים שוב מספארי. הנתונים לא נמחקים.</p></div>
+  ${cloudCard()}
   <div class="card"><h2>גיבוי</h2><p class="mute">כל הנתונים נשמרים רק בטלפון הזה. כדאי לשמור קובץ גיבוי מדי פעם.</p>
     <div class="row"><button data-a="export">שמירת קובץ גיבוי</button><button class="sec" data-a="copyBackup">העתקה</button>
     <label class="btn sec" style="display:inline-flex;align-items:center;margin:0;color:var(--pri);background:var(--pri2)">שחזור מקובץ<input type="file" accept=".json,application/json" id="imp" hidden></label></div></div>
@@ -517,7 +521,10 @@ function applyTheme() {
 /* ---------- ציור ---------- */
 function render() {
   const app = $('#app');
-  if (!S || !S.profile) { $('#nav').hidden = true; app.innerHTML = vOnboard(); return; }
+  if (!S || !S.profile) {
+    const f = $('#onb'); if (f && [...f.querySelectorAll('#o-name,#o-last,#o-k,#o-p')].some(i => i.value)) return; // לא למחוק מה שכבר הוקלד
+    $('#nav').hidden = true; app.innerHTML = vOnboard(); return;
+  }
   checkResets(); applyTheme();
   const y = window.scrollY, same = render.last === ui.tab + ui.wid + ui.rid;
   app.innerHTML = ({home: vHome, work: vWork, menu: vMenu, rec: vRec, foods: vFoods, settings: vSettings}[ui.tab] || vHome)();
@@ -776,8 +783,15 @@ const act = {
     return 'nr';
   },
   copyBackup: async () => { try { await navigator.clipboard.writeText(JSON.stringify(S)); toast('הגיבוי הועתק. אפשר להדביק בפתקים.'); } catch (e) { toast('ההעתקה לא הצליחה'); } return 'nr'; },
-  resetAll: () => confirmBox('למחוק את כל הנתונים? אי אפשר לבטל.', () => { S = null; try { localStorage.removeItem(KEY); } catch (e) {} mem = null; ui.tab = 'home'; }),
+  resetAll: () => confirmBox(cloud.user ? 'למחוק את כל הנתונים מהטלפון הזה? מה שבחשבון לא יימחק, ותתנתקי ממנו.' : 'למחוק את כל הנתונים? אי אפשר לבטל.', () => { if (cloud.user) { try { cloud.fb.F.signOut(cloud.fb.auth); } catch (e) {} cloud.user = null; } try { localStorage.removeItem(SKEY); } catch (e) {} S = null; try { localStorage.removeItem(KEY); } catch (e) {} mem = null; ui.tab = 'home'; }),
   closeModal: () => { closeModal(); return 'nr'; },
+  authOpen: d => { authBox(d.k); return 'nr'; },
+  authMode: d => { ui.authEmail = $('#au-e') ? $('#au-e').value.trim() : ui.authEmail; authBox(d.k); return 'nr'; },
+  hideBanner: () => { ui.noBanner = true; try { localStorage.setItem('fitapp_nobanner', '1'); } catch (e) {} return 'nr2'; },
+  syncNow: async () => { if (!cloud.fb) { await cloudInit(); } await syncNow(); toast(cloud.err ? 'אין חיבור כרגע, ננסה שוב אחר כך' : 'נשמר בחשבון'); },
+  logout: () => confirmBox('להתנתק? הנתונים יישארו בטלפון הזה.', async () => { try { await cloud.fb.F.signOut(cloud.fb.auth); } catch (e) {} cloud.user = null; render(); }),
+  pickRemote: () => { const r = cloud.conflict; cloud.conflict = null; takeRemote(r, true); closeModal(); toast('נטענו הנתונים מהחשבון'); },
+  pickLocal: async () => { const r = cloud.conflict; cloud.conflict = null; try { localStorage.setItem(BKEY, JSON.stringify(r.data)); } catch (e) {} closeModal(); try { await putRemote(); toast('הנתונים מהטלפון נשמרו בחשבון'); } catch (e) { cloud.err = 'offline'; toast('אין חיבור כרגע, ננסה שוב אחר כך'); } render(); return 'nr'; },
   confirmYes: () => { const f = ui.confirm; closeModal(); f && f(); }
 };
 
@@ -789,6 +803,7 @@ document.addEventListener('click', async e => {
   const fn = act[el.dataset.a]; if (!fn) return;
   e.preventDefault();
   const res = await fn(el.dataset, el);
+  if (res === 'nr2') { render(); return; }
   if (res === 'nr' || !S) { if (!S) render(); return; }
   save(); if ($('#modal').innerHTML === '' || el.dataset.a === 'pcat') render(); else if (!/^(addItem|swap|pick|bdel|editItem|importBox|remindHelp|editMeal|editFood|pcat|delW|delEx|delMeal|delFood|delRec|resetAll)$/.test(el.dataset.a)) render();
 });
@@ -829,6 +844,7 @@ document.addEventListener('change', e => {
 document.addEventListener('submit', e => {
   e.preventDefault();
   const id = e.target.id, V = i => $('#' + i).value.trim();
+  if (id === 'fauth') return authSubmit();
   if (id === 'onb') {
     const n = Math.max(1, Math.min(14, num(V('o-w')) || 3));
     S = {v: 1, profile: {first: V('o-name'), last: V('o-last'), name: V('o-name') + ' ' + V('o-last'), goal: n, water: num(V('o-water')) || 3, wake: V('o-wake') || '07:00', sleep: V('o-sleep') || '23:00', kcal: num(V('o-k')) || 0, protein: num(V('o-p')) || 0},
@@ -859,12 +875,131 @@ function importFile(file) {
   rd.readAsText(file);
 }
 
+/* ---------- חשבון ושמירה בענן (Firebase) ---------- */
+const SKEY = 'fitapp_sync', BKEY = 'fitapp_prev';
+const cloud = {on: false, ready: false, user: null, busy: false, timer: null, err: '', last: 0, conflict: null, skip: false};
+const meta = () => { try { return JSON.parse(localStorage.getItem(SKEY)) || {}; } catch (e) { return {}; } };
+const setMeta = m => { try { localStorage.setItem(SKEY, JSON.stringify(m)); } catch (e) {} };
+const hm = t => t ? new Date(t).toLocaleString('he-IL', {day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit'}) : 'לא ידוע';
+const AUTHERR = {
+  'auth/email-already-in-use': 'כבר יש חשבון עם המייל הזה. נסי "התחברות".',
+  'auth/invalid-email': 'כתובת המייל לא תקינה',
+  'auth/weak-password': 'הסיסמה צריכה להיות לפחות 6 תווים',
+  'auth/missing-password': 'צריך לכתוב סיסמה',
+  'auth/invalid-credential': 'המייל או הסיסמה לא נכונים',
+  'auth/wrong-password': 'המייל או הסיסמה לא נכונים',
+  'auth/user-not-found': 'אין חשבון עם המייל הזה',
+  'auth/too-many-requests': 'יותר מדי ניסיונות. חכי כמה דקות ונסי שוב.',
+  'auth/network-request-failed': 'אין חיבור לאינטרנט כרגע'
+};
+const aerr = e => AUTHERR[e && e.code] || 'משהו השתבש. נסי שוב.';
+function loadScript(src) { return new Promise((ok, no) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = no; document.head.appendChild(s); }); }
+async function cloudInit() {
+  const cfg = window.FB_CONFIG;
+  if (!cfg || !cfg.apiKey) return;
+  cloud.on = true;
+  try { if (!window.FBSDK) await loadScript('fb.js'); } catch (e) { cloud.err = 'offline'; setTimeout(cloudInit, 20000); return; }
+  if (cloud.fb) return;
+  const F = window.FBSDK, app = F.initializeApp(cfg);
+  const auth = F.initializeAuth(app, {persistence: [F.indexedDBLocalPersistence, F.browserLocalPersistence]});
+  const db = F.getFirestore(app);
+  if (window.FB_EMU) { F.connectAuthEmulator(auth, 'http://127.0.0.1:9099', {disableWarnings: true}); F.connectFirestoreEmulator(db, '127.0.0.1', 8080); }
+  cloud.fb = {F, auth, db};
+  F.onAuthStateChanged(auth, u => {
+    cloud.user = u; cloud.ready = true;
+    if (u) syncNow(); else if (!$('#modal').innerHTML) render();
+  });
+}
+const ref = () => cloud.fb.F.doc(cloud.fb.db, 'users', cloud.user.uid);
+async function getRemote() { const s = await cloud.fb.F.getDoc(ref()); if (!s.exists()) return null; const d = s.data(); try { return {upd: d.upd || 0, data: JSON.parse(d.data)}; } catch (e) { return null; } }
+async function putRemote() {
+  const upd = S.upd || Date.now();
+  await cloud.fb.F.setDoc(ref(), {data: JSON.stringify(S), upd, email: cloud.user.email || ''});
+  setMeta({uid: cloud.user.uid, synced: upd}); cloud.last = Date.now(); cloud.err = '';
+}
+function takeRemote(r, keepCopy) {
+  if (keepCopy && S) { try { localStorage.setItem(BKEY, JSON.stringify(S)); } catch (e) {} }
+  S = r.data;
+  try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { mem = JSON.parse(JSON.stringify(S)); }
+  setMeta({uid: cloud.user.uid, synced: r.upd}); cloud.last = Date.now(); cloud.err = '';
+  if (S && S.profile) { checkResets(); }
+}
+/* מסנכרן בלי לדרוס אף פעם בשקט: אם שני הצדדים השתנו, שואלים */
+async function syncNow() {
+  if (!cloud.user || cloud.busy || cloud.conflict) return;
+  cloud.busy = true;
+  try {
+    const r = await getRemote(), m = meta(), mine = m.uid === cloud.user.uid;
+    const hasLocal = !!(S && S.profile);
+    if (!r) { if (hasLocal) await putRemote(); }
+    else if (!hasLocal) takeRemote(r);
+    else if (mine) {
+      const lc = (S.upd || 0) > (m.synced || 0), rc = r.upd > (m.synced || 0);
+      if (rc && lc) cloud.conflict = r; else if (rc) takeRemote(r); else if (lc) await putRemote();
+    } else if (r.upd === S.upd) setMeta({uid: cloud.user.uid, synced: r.upd});
+    else cloud.conflict = r;
+  } catch (e) { cloud.err = 'offline'; }
+  cloud.busy = false;
+  if (cloud.conflict) return conflictBox();
+  if (!$('#modal').innerHTML && !document.activeElement.matches('input,textarea,select')) render();
+}
+function cloudQueue() {
+  if (!cloud.user) return;
+  clearTimeout(cloud.timer); cloud.timer = setTimeout(syncNow, 1500);
+}
+function conflictBox() {
+  const r = cloud.conflict, rp = r.data && r.data.profile ? r.data : {};
+  const cnt = x => `${(x.workouts || []).length} אימונים · ${(x.meals || []).length} ארוחות · ${(x.recipes || []).length} מתכונים`;
+  $('#modal').innerHTML = `<div class="modal"><div class="sheet">
+    <h2>איזה נתונים לשמור?</h2>
+    <p>יש נתונים גם בחשבון וגם בטלפון הזה, והם שונים. בחרי מה להשאיר. העותק השני יישמר בצד בטלפון, כך ששום דבר לא נמחק.</p>
+    <div class="card" style="border:2px solid var(--pri2)"><b>הנתונים מהחשבון</b><br><span class="mute">עודכן ${hm(r.upd)}<br>${cnt(rp)}</span><p></p><button style="width:100%" data-a="pickRemote">לשמור את הנתונים מהחשבון</button></div>
+    <div class="card" style="border:2px solid var(--pri2)"><b>הנתונים מהטלפון הזה</b><br><span class="mute">עודכן ${hm(S.upd)}<br>${cnt(S)}</span><p></p><button class="sec" style="width:100%" data-a="pickLocal">לשמור את הנתונים מהטלפון</button></div>
+  </div></div>`;
+}
+function authBox(mode, msg) {
+  ui.authMode = mode || 'up';
+  const up = ui.authMode === 'up', reset = ui.authMode === 'reset';
+  const hasLocal = !!(S && S.profile);
+  $('#modal').innerHTML = `<div class="modal" data-a="closeModal"><form class="sheet" data-stop="1" id="fauth">
+    <div class="row sp"><h2 style="margin:0">${reset ? 'איפוס סיסמה' : up ? 'הרשמה' : 'התחברות'}</h2><button type="button" class="ghost" data-a="closeModal">סגירה</button></div>
+    ${reset ? '<p class="mute">נשלח לך מייל עם קישור לבחירת סיסמה חדשה.</p>' : up ? `<p class="mute">${hasLocal ? 'כל מה שכבר שמור באפליקציה יעבור לחשבון.' : 'עם חשבון, הנתונים נשמרים גם אם מוחקים את האפליקציה או מחליפים טלפון.'}</p>` : ''}
+    <label for="au-e">מייל</label><input id="au-e" type="email" autocomplete="email" inputmode="email" required dir="ltr" value="${h(ui.authEmail || '')}">
+    ${reset ? '' : `<label for="au-p">סיסמה${up ? ' (לפחות 6 תווים)' : ''}</label><input id="au-p" type="password" autocomplete="${up ? 'new-password' : 'current-password'}" required dir="ltr">`}
+    <p class="req" id="au-msg" role="alert" style="min-height:1.2em;margin:8px 0">${h(msg || '')}</p>
+    <button style="width:100%" id="au-go">${reset ? 'שליחת מייל' : up ? 'יצירת חשבון' : 'התחברות'}</button>
+    <p style="text-align:center;margin-top:12px">${up ? '<button type="button" class="ghost link" data-a="authMode" data-k="in">כבר יש לי חשבון</button>' : `<button type="button" class="ghost link" data-a="authMode" data-k="up">אין לי חשבון, להרשמה</button>${reset ? '' : '<br><button type="button" class="ghost link" data-a="authMode" data-k="reset">שכחתי סיסמה</button>'}`}</p>
+  </form></div>`;
+}
+async function authSubmit() {
+  const F = cloud.fb && cloud.fb.F, e = $('#au-e').value.trim(), pw = $('#au-p') ? $('#au-p').value : '', msg = $('#au-msg'), go = $('#au-go');
+  ui.authEmail = e;
+  if (!F) { msg.textContent = 'אין חיבור לאינטרנט כרגע'; cloudInit(); return; }
+  go.disabled = true; msg.textContent = '';
+  try {
+    if (ui.authMode === 'reset') { await F.sendPasswordResetEmail(cloud.fb.auth, e); closeModal(); toast('נשלח מייל לאיפוס הסיסמה'); return; }
+    if (ui.authMode === 'up') await F.createUserWithEmailAndPassword(cloud.fb.auth, e, pw);
+    else await F.signInWithEmailAndPassword(cloud.fb.auth, e, pw);
+    closeModal(); toast(ui.authMode === 'up' ? 'החשבון נוצר' : 'התחברת'); render();
+  } catch (x) { msg.textContent = aerr(x); go.disabled = false; }
+}
+const cloudCard = () => !cloud.on ? '' : cloud.user ? `<div class="card"><h2>החשבון שלי</h2><p dir="ltr" style="text-align:end">${h(cloud.user.email || '')}</p>
+    <p class="mute">${cloud.err ? 'אין חיבור כרגע. הנתונים שמורים בטלפון ויעלו לחשבון כשיחזור האינטרנט.' : cloud.last ? 'נשמר בחשבון ' + hm(cloud.last) : 'מחובר'}</p>
+    <div class="row"><button class="sec" data-a="syncNow">לשמור עכשיו</button><button class="ghost" data-a="logout">התנתקות</button></div></div>`
+  : `<div class="card"><h2>חשבון</h2><p class="mute">בלי חשבון, הנתונים שמורים רק בטלפון הזה. עם חשבון הם נשמרים גם אם מוחקים את האפליקציה.</p>
+    <div class="row"><button data-a="authOpen" data-k="up">הרשמה</button><button class="sec" data-a="authOpen" data-k="in">התחברות</button></div></div>`;
+const cloudBanner = () => cloud.on && cloud.ready && !cloud.user && !ui.noBanner ? `<div class="card" style="border:2px dashed var(--pri2)"><b>לשמור את הנתונים בחשבון?</b><p class="mute" style="margin:4px 0 8px">ככה שום דבר לא יימחק אם תמחקי את האפליקציה או תחליפי טלפון.</p><div class="row"><button class="sm" data-a="authOpen" data-k="up">הרשמה</button><button class="sm sec" data-a="authOpen" data-k="in">התחברות</button><button class="sm ghost" data-a="hideBanner">אחר כך</button></div></div>` : '';
+addEventListener('online', () => { cloud.err = ''; if (!cloud.fb) cloudInit(); else syncNow(); });
+
 /* ---------- הפעלה ---------- */
 S = load();
 if (S && S.foods && !(S.foodsV >= 3)) { for (const f of NEW_FOODS) if ((!(S.foodsV >= 2) || V3_FOODS.includes(f.id)) && !S.foods.some(x => x.id === f.id)) S.foods.push({...f}); S.foodsV = 3; try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} }
 if (S && S.profile && !S.recCats) { S.recCats = REC_CATS.map(n => ({id: uid(), name: n})); try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} }
 if (S) { checkResets(); waterTick(true); }
+try { ui.noBanner = localStorage.getItem('fitapp_nobanner') === '1'; } catch (e) {}
+cloud.on = !!(window.FB_CONFIG && window.FB_CONFIG.apiKey);
 render();
+cloudInit();
 setInterval(() => { if (!S || !S.profile) return; const ch = checkResets(); waterTick(false); if ((ch || ui.tab === 'home') && !$('#modal').innerHTML && !document.activeElement.matches('input,textarea,select')) render(); }, 30000);
-document.addEventListener('visibilitychange', () => { if (!document.hidden && S && S.profile) { checkResets(); waterTick(true); if (!document.activeElement.matches('input,textarea,select')) render(); } });
+document.addEventListener('visibilitychange', () => { if (!document.hidden && cloud.user) syncNow(); if (!document.hidden && S && S.profile) { checkResets(); waterTick(true); if (!document.activeElement.matches('input,textarea,select')) render(); } });
 }
