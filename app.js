@@ -242,12 +242,13 @@ function makeIcs() {
 }
 const icsHow = () => `<button style="width:100%;margin:6px 0" data-a="ics">הוספת התזכורות ללוח השנה</button><p class="mute" style="font-size:13px">האייפון יציג את רשימת האירועים. לוחצים "הוספת הכל" ובוחרים לוח שנה. כל אירוע חוזר כל יום ומתריע בשעה שלו. אם הכפתור לא עובד מתוך האפליקציה במסך הבית, פותחים את האתר בספארי ולוחצים שם. אם משנים יעד מים או שעות ערות, מוחקים את האירועים הישנים מלוח השנה ומוסיפים מחדש.</p><details><summary class="link mute" style="font-size:13px;cursor:pointer">או ידנית באפליקציית תזכורות</summary>${remindHow()}</details>`;
 const remindHow = () => `<ol class="steps"><li>פותחים את אפליקציית <b>תזכורות</b> באייפון.</li><li>"תזכורת חדשה", ורושמים למשל "לסיים בקבוק 1".</li><li>לוחצים על ⓘ, מפעילים <b>תאריך</b> ו<b>שעה</b>, ובוחרים את השעה מהרשימה.</li><li>ב<b>חזרה</b> בוחרים "כל יום" ולוחצים "סיום".</li></ol><p class="mute">חוזרים על זה לכל שעה ברשימה. אם משנים יעד או שעות ערות, הרשימה מתעדכנת לבד.</p>`;
-function bottleSvg(fill, mark) {
-  const B = 'M8 10 Q8 7 12 7 H22 Q26 7 26 10 L30 18 V60 Q30 63 27 63 H7 Q4 63 4 60 V18 Z', id = 'bc' + uid(), top = 7 + 56 * (1 - fill);
+const wavePath = top => { let d = `M-34 64 L-34 ${top}`; for (let x = -34; x <= 68; x += 2) d += ` L${x} ${(top + 1.8 * Math.sin(2 * Math.PI * x / 34)).toFixed(2)}`; return d + ' L68 64 Z'; };
+function bottleSvg(fill, mark, rise) {
+  const B = 'M8 10 Q8 7 12 7 H22 Q26 7 26 10 L30 18 V60 Q30 63 27 63 H7 Q4 63 4 60 V18 Z', id = 'bc' + uid(), top = 13 + 50 * (1 - fill);
   return `<svg viewBox="0 0 34 64" aria-hidden="true"><defs><clipPath id="${id}"><path d="${B}"/></clipPath></defs>
   <rect x="12" y="1" width="10" height="6" rx="2" fill="var(--pri)"/>
   <path d="${B}" fill="var(--pri2)"/>
-  ${fill > 0 ? `<rect x="0" y="${top}" width="34" height="${64 - top}" fill="var(--water)" clip-path="url(#${id})"/>` : ''}
+  ${fill > 0 ? `<g clip-path="url(#${id})"><g class="${rise ? 'wrise' : ''}"><path class="wv" d="${wavePath(top)}" fill="var(--water)"/></g></g>` : ''}
   <path d="${B}" fill="none" stroke="${mark ? 'var(--acc)' : 'var(--pri)'}" stroke-width="${mark ? 2.5 : 1.5}" ${mark ? 'stroke-dasharray="4 3"' : ''}/>
   </svg>`;
 }
@@ -309,7 +310,8 @@ function vOnboard() {
     <h3 style="margin:16px 0 0">הפרטים שלך</h3>` : ''}
     <div class="grid2"><div><label for="o-name">שם פרטי <span class="req">*</span></label><input id="o-name" required autocomplete="given-name"></div><div><label for="o-last">שם משפחה <span class="req">*</span></label><input id="o-last" required autocomplete="family-name"></div></div>
     <label for="o-w">כמות אימונים רצויים בשבוע <span class="req">*</span></label><input id="o-w" type="number" inputmode="numeric" min="1" max="14" value="3" required>
-    <label for="o-water">כמות מים ביום (ליטרים) <span class="req">*</span></label><input id="o-water" type="number" inputmode="decimal" step="0.5" min="0.5" value="3" required>
+    <div class="grid2"><div><label for="o-water">מים ביום (ליטרים) <span class="req">*</span></label><input id="o-water" type="number" inputmode="decimal" step="0.5" min="0.5" value="3" required></div>
+    <div><label for="o-steps">יעד צעדים ביום <span class="req">*</span></label><input id="o-steps" type="number" inputmode="numeric" min="500" step="500" value="8000" required></div></div>
     <div class="grid2"><div><label for="o-wake">שעת קימה <span class="req">*</span></label><input id="o-wake" type="time" value="07:00" required></div>
     <div><label for="o-sleep">שעת שינה <span class="req">*</span></label><input id="o-sleep" type="time" value="23:00" required></div></div>
     <div class="grid2"><div><label for="o-k">קלוריות יומיות</label><input id="o-k" type="number" inputmode="numeric" placeholder="למשל 1500"></div>
@@ -325,27 +327,29 @@ function vHome() {
   const p = S.profile, w = waterNow(), drunk = S.day.water;
   const done = S.workouts.filter(wDone).length, goal = p.goal;
   const eaten = S.meals.filter(m => S.day.eaten[m.id]).reduce((t, m) => add(t, mealMac(m)), Z());
-  const bottles = Array.from({length: w.n}, (_, i) => `<button class="bt ghost" style="padding:0" data-a="water" data-i="${i}" aria-label="בקבוק ${i + 1}">${bottleSvg(i < drunk ? 1 : 0, i === w.idx && w.exp < w.goal)}</button>`).join('');
+  const bottles = Array.from({length: w.n}, (_, i) => `<button class="bt ghost" style="padding:0" data-a="water" data-i="${i}" aria-label="בקבוק ${i + 1}">${bottleSvg(i < drunk ? 1 : 0, i === w.idx && w.exp < w.goal, i < drunk && ui.justFilled === i)}</button>`).join('');
   const behind = w.boundary - drunk;
   const status = w.exp <= 0 ? 'היום עוד לא התחיל לפי שעות הערות שלך.' : w.exp >= w.goal ? 'לפי השעה, היית אמורה לסיים את כל הבקבוקים.' :
     `לפי השעה את אמורה להיות בבקבוק ${w.idx + 1}, בערך ב־${w.pct}% ממנו.`;
   const note = canNotify() && Notification.permission !== 'granted' ? `<button class="sec sm" data-a="notif">הפעלת תזכורות מים</button>` : '';
-  return `<div class="row sp"><div><h1>${greeting()}, ${h(first())} ${HEART}</h1><p class="mute">${new Date().toLocaleDateString('he-IL', {weekday: 'long', day: 'numeric', month: 'long'})}</p></div>
-    <button class="ghost" data-a="tab" data-k="settings" aria-label="הגדרות"><svg width="26" height="26" viewBox="0 0 24 24" fill="currentColor"><path d="M19.4 13a7.5 7.5 0 0 0 0-2l2.1-1.6-2-3.5-2.5 1a7 7 0 0 0-1.7-1L15 3h-4l-.4 2.9a7 7 0 0 0-1.7 1l-2.5-1-2 3.5L6.6 11a7.5 7.5 0 0 0 0 2l-2.1 1.6 2 3.5 2.5-1a7 7 0 0 0 1.7 1L11 21h4l.4-2.9a7 7 0 0 0 1.7-1l2.5 1 2-3.5zM13 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z" transform="translate(-1 0)"/></svg></button></div>
-  <section class="band bwave">
-    <div class="row sp"><h2 style="margin:0">מים היום</h2><span class="big">${r1(drunk * 0.5)}<small style="font-size:18px"> / ${w.goal} ל׳</small></span></div>
-    <div class="bottles" style="background:var(--card);border-radius:14px;padding:10px">${bottles}</div>
-    <p>${status}</p>
+  return `<section class="hero"><i class="hblob" aria-hidden="true"></i><div class="row sp" style="position:relative;align-items:flex-start;flex-wrap:nowrap"><div><h1>${greeting()}, ${h(first())} ${HEART}</h1><p class="hdate">${new Date().toLocaleDateString('he-IL', {weekday: 'long', day: 'numeric', month: 'long'})}</p></div>
+    <button class="ghost hgear" data-a="tab" data-k="settings" aria-label="הגדרות"><svg width="26" height="26" viewBox="0 0 24 24" fill="currentColor"><path d="M19.4 13a7.5 7.5 0 0 0 0-2l2.1-1.6-2-3.5-2.5 1a7 7 0 0 0-1.7-1L15 3h-4l-.4 2.9a7 7 0 0 0-1.7 1l-2.5-1-2 3.5L6.6 11a7.5 7.5 0 0 0 0 2l-2.1 1.6 2 3.5 2.5-1a7 7 0 0 0 1.7 1L11 21h4l.4-2.9a7 7 0 0 0 1.7-1l2.5 1 2-3.5zM13 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z" transform="translate(-1 0)"/></svg></button></div></section>
+  <div class="lift">${stepsCard()}</div>
+  <section class="card water">
+    <div class="row sp"><h3>מים היום</h3><span class="wbig">${r1(drunk * 0.5)}<small> / ${w.goal} ל׳</small></span></div>
+    <div class="bottles">${bottles}</div>
+    <p style="font-size:15px">${status}</p>
     ${w.exp > 0 && w.exp < w.goal ? `<p class="mute">${behind > 0 ? `את מאחור ב־${behind} ${behind === 1 ? 'בקבוק' : 'בקבוקים'}` : behind < 0 ? 'את לפני הזמן, כל הכבוד' : 'את בדיוק בזמן'} · בקבוק כל ${r0(w.per)} דקות</p>` : ''}
   </section>
-  ${cloudBanner()}
-  ${!standalone() ? `<p class="mute" style="font-size:13px">* להתקנה כאפליקציה: בספארי לוחצים על כפתור השיתוף ואז "הוספה למסך הבית".</p>` : ''}
-  <div class="card"><h3>שעות הבקבוקים שלך</h3><p style="margin:6px 0">${bottleTimes().map((t, i) => `<span class="pill" style="margin:2px">${i + 1} · ${t}</span>`).join(' ')}</p><button class="ghost link sm" style="padding:0" data-a="remindHelp">הוספת תזכורות לאייפון</button></div>
-  ${false ? `<div class="card"><p>תזכורת לטלפון בכל פעם שצריך לסיים חצי ליטר.</p>${note}<p class="mute" style="margin-top:6px">באייפון זה עובד רק אחרי הוספה למסך הבית, וכשהאפליקציה פתוחה או ברקע.</p></div>` : ''}
-  <div class="grid2">
+  <div class="grid2 htiles">
     <button class="card tile tp" data-a="tab" data-k="work"><span class="tl">אימונים השבוע</span><span class="tn">${done}/${goal}</span><span class="bar" style="display:block;margin-top:8px"><i style="width:${Math.min(100, done / Math.max(1, goal) * 100)}%"></i></span></button>
     <button class="card tile tb" data-a="tab" data-k="menu"><span class="tl">אכלת היום</span><span class="tn">${r0(eaten.k)}</span><span class="mute">${p.kcal ? 'מתוך ' + p.kcal + ' קלוריות' : 'קלוריות'}${p.protein ? ` · ${r0(eaten.p)}/${p.protein} ג׳ חלבון` : ''}</span></button>
-  </div>`;
+  </div>
+  ${cloudBanner()}
+  ${!standalone() ? `<p class="mute" style="font-size:13px">* להתקנה כאפליקציה: בספארי לוחצים על כפתור השיתוף ואז "הוספה למסך הבית".</p>` : ''}
+  <div class="card"><h3>שעות הבקבוקים שלך</h3><p style="margin:6px 0">${bottleTimes().map((t, i) => `<span class="pill" style="margin:2px">${i + 1} · ${t}</span>`).join(' ')}</p><button class="ghost link sm" style="padding:0" data-a="remindHelp">תזכורות אוטומטיות באייפון</button></div>
+  ${false ? `<div class="card"><p>תזכורת לטלפון בכל פעם שצריך לסיים חצי ליטר.</p>${note}<p class="mute" style="margin-top:6px">באייפון זה עובד רק אחרי הוספה למסך הבית, וכשהאפליקציה פתוחה או ברקע.</p></div>` : ''}
+`;
 }
 
 function vWork() {
@@ -372,6 +376,7 @@ function vCardio(w) {
     <label for="cmin" style="text-align:start">כמה דקות (לא חובה)</label><input id="cmin" inputmode="numeric" data-f="cmin" data-w="${w.id}" value="${h(pr.min || '')}" placeholder="למשל 30">
     <p></p>${ok ? `<button class="sec" style="width:100%" data-a="cardioDone" data-id="${w.id}">✓ בוצע (ביטול)</button>` : `<button style="width:100%" data-a="cardioDone" data-id="${w.id}">בוצע</button>`}</div>
   ${last.length ? `<div class="card"><h3>שבועות קודמים</h3>${last.map(e => `<div class="mute">${e.wk.split('-').reverse().slice(0, 2).join('/')} · בוצע${e.min ? ' · ' + h(e.min) + ' דקות' : ''}</div>`).join('')}</div>` : ''}
+  ${sessCard(w)}
   <button class="del" style="width:100%" data-a="delW">מחיקת האימון</button>`;
 }
 function vWorkout(w) {
@@ -404,7 +409,7 @@ function vWorkout(w) {
       ${E ? `<button class="sec sm" data-a="addSet" data-ex="${ex.id}">+ סט</button>` : `<div class="row sp" style="margin-top:6px"><button class="sec sm" data-a="addSet" data-ex="${ex.id}">+ סט</button><button class="ghost sm link histbtn" data-a="hist" data-ex="${ex.id}">גרף והיסטוריה</button></div>${histHtml}`}` : (sg ? '<div class="mute" style="color:#e5484d;margin-top:4px">⬆ זמן להעלות משקל</div>' : '')}
     </div>`;
   }).join('');
-  return `${head}${title}<p></p>${exs || `<p class="empty">${E ? '' : 'אין עדיין תרגילים. לחצי על "עריכה" כדי להוסיף.'}</p>`}
+  return `${head}${title}<p></p>${exs || `<p class="empty">${E ? '' : 'אין עדיין תרגילים. לחצי על "עריכה" כדי להוסיף.'}</p>`}${E ? '' : sessCard(w)}
   ${E ? `<button class="sec" style="width:100%" data-a="addEx">+ הוספת תרגיל</button><p></p><button style="width:100%" data-a="toggleEdit">סיום עריכה</button><p></p><button class="del" style="width:100%" data-a="delW">מחיקת האימון</button>` : ''}`;
 }
 
@@ -489,8 +494,10 @@ function vSettings() {
     <div><label for="s-water">מים ביום (ליטרים)</label><input id="s-water" type="number" step="0.5" min="0.5" value="${p.water}"></div></div>
     <div class="grid2"><div><label for="s-wake">שעת קימה</label><input id="s-wake" type="time" value="${h(p.wake)}"></div><div><label for="s-sleep">שעת שינה</label><input id="s-sleep" type="time" value="${h(p.sleep)}"></div></div>
     <div class="grid2"><div><label for="s-k">קלוריות יומיות</label><input id="s-k" type="number" value="${p.kcal || ''}"></div><div><label for="s-p">חלבון יומי (ג׳)</label><input id="s-p" type="number" value="${p.protein || ''}"></div></div>
+    <label for="s-steps">יעד צעדים ביום</label><input id="s-steps" type="number" inputmode="numeric" min="500" step="500" value="${stepGoal()}">
     <p></p><button style="width:100%">שמירה</button></form>
-  <div class="card"><h2>תזכורות מים</h2><p>השעות שלך: ${bottleTimes().join(' · ')}</p>${icsHow()}</div>
+  <div class="card" id="healthcard"><h2>חיבור לבריאות ולשעון</h2>${healthGuide()}</div>
+  <div class="card"><h2>תזכורות מים</h2><p>השעות שלך: ${bottleTimes().join(' · ')}</p><p class="mute">הדרך האוטומטית: "קיצור 2" בחיבור לבריאות כאן למעלה יוצר כל בוקר תזכורות באפליקציית התזכורות.</p><details><summary class="link mute" style="font-size:13px;cursor:pointer">דרכים אחרות (לוח שנה או ידני)</summary>${icsHow()}</details></div>
   <div class="card"><h2>צבע האפליקציה</h2><div class="row">${Object.entries(THEMES).map(([k, t]) => `<button class="swatch ${(p.theme || 'purple') === k ? 'on' : ''}" style="background:${t[1]}" data-a="setTheme" data-k="${k}">${t[0]}</button>`).join('')}</div><p class="mute" style="font-size:13px;margin-top:10px">* כדי שגם האייקון במסך הבית יקבל את הצבע החדש, מוחקים אותו ממסך הבית ומוסיפים שוב מספארי. הנתונים לא נמחקים.</p></div>
   ${cloudCard()}
   <div class="card"><h2>גיבוי</h2><p class="mute">כל הנתונים נשמרים רק בטלפון הזה. כדאי לשמור קובץ גיבוי מדי פעם.</p>
@@ -538,23 +545,51 @@ function render() {
   const y = window.scrollY, same = render.last === ui.tab + ui.wid + ui.rid;
   app.innerHTML = ({home: vHome, work: vWork, menu: vMenu, rec: vRec, foods: vFoods, settings: vSettings}[ui.tab] || vHome)();
   renderNav(); renderTimer();
+  try { const th = THEMES[S.profile.theme] || THEMES.purple; localStorage.setItem('fitapp_splash', JSON.stringify({n: first(), c: th[1], c2: th[6], c3: th[7]})); } catch (e) {}
   window.scrollTo(0, same ? y : 0); render.last = ui.tab + ui.wid + ui.rid;
   if (ui.scrollMeal) { const el = document.querySelector(`[data-meal="${ui.scrollMeal}"]`); ui.scrollMeal = null; if (el) { const band = document.querySelector('.band.sticky'), off = band ? band.getBoundingClientRect().height : 0; window.scrollTo(0, Math.max(0, el.getBoundingClientRect().top + window.scrollY - off - 10)); } }
+}
+
+function hideSplash() {
+  const el = document.getElementById('splash'); if (!el) return;
+  const wait = Math.max(0, 1100 - performance.now());
+  setTimeout(() => { el.classList.add('out'); setTimeout(() => el.remove(), 450); }, wait);
 }
 
 /* ---------- טיימר מנוחה ---------- */
 let actx = null;
 function beep() { try { if (!actx) return; const o = actx.createOscillator(), g = actx.createGain(); o.frequency.value = 880; o.connect(g); g.connect(actx.destination); g.gain.value = 0.2; o.start(); o.stop(actx.currentTime + 0.4); } catch (e) {} }
+let wake = null, restAudio = null;
+async function keepAwake(on) {
+  try { if (on && !wake && navigator.wakeLock) { wake = await navigator.wakeLock.request('screen'); wake.addEventListener('release', () => { wake = null; }); } else if (!on && wake) { await wake.release(); wake = null; } } catch (e) { wake = null; }
+}
+/* קובץ שמע אחד: שקט עד סוף המנוחה ואז צפצוף. כך הצליל יכול להתנגן גם אם הדפדפן מושהה */
+function restWav(sec) {
+  const rate = 8000, beepS = 1.6, n = Math.round((sec + beepS) * rate), b = new Uint8Array(44 + n), v = new DataView(b.buffer);
+  const w = (o, s) => { for (let i = 0; i < s.length; i++) b[o + i] = s.charCodeAt(i); };
+  w(0, 'RIFF'); v.setUint32(4, 36 + n, true); w(8, 'WAVEfmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true); v.setUint32(24, rate, true); v.setUint32(28, rate, true); v.setUint16(32, 1, true); v.setUint16(34, 8, true); w(36, 'data'); v.setUint32(40, n, true);
+  const s0 = Math.round(sec * rate);
+  for (let i = 0; i < n; i++) { let x = 128; if (i >= s0) { const t = (i - s0) / rate, on = (t % 0.55) < 0.38; if (on) x = 128 + Math.round(90 * Math.sin(2 * Math.PI * 880 * t)); } b[44 + i] = x; }
+  return URL.createObjectURL(new Blob([b], {type: 'audio/wav'}));
+}
+function armRestAudio(sec) {
+  try {
+    if (restAudio) { restAudio.pause(); URL.revokeObjectURL(restAudio.src); }
+    restAudio = new Audio(restWav(sec)); restAudio.play().catch(() => { restAudio = null; });
+    if ('mediaSession' in navigator) navigator.mediaSession.metadata = new MediaMetadata({title: 'מנוחה בין סטים', artist: 'My Way'});
+  } catch (e) { restAudio = null; }
+}
+function stopRestAudio() { try { if (restAudio) { restAudio.pause(); URL.revokeObjectURL(restAudio.src); } } catch (e) {} restAudio = null; }
 function startTimer(sec) {
   try { actx = actx || new (window.AudioContext || window.webkitAudioContext)(); actx.resume && actx.resume(); } catch (e) {}
-  ui.timer = {end: Date.now() + sec * 1000}; renderTimer();
+  ui.timer = {end: Date.now() + sec * 1000}; armRestAudio(sec); keepAwake(true); renderTimer();
 }
 function renderTimer() {
   const el = $('#timer');
   if (!ui.timer) { el.innerHTML = ''; return; }
   const left = Math.max(0, Math.ceil((ui.timer.end - Date.now()) / 1000));
   el.innerHTML = `<div class="timer" role="timer"><span>מנוחה</span><b>${Math.floor(left / 60)}:${pad(left % 60)}</b><button class="sm" data-a="tplus">+15</button><button class="sm" data-a="tstop">סיום</button></div>`;
-  if (left <= 0) { beep(); try { navigator.vibrate && navigator.vibrate([300, 100, 300]); } catch (e) {} if (document.hidden) notify('המנוחה נגמרה', 'זמן לסט הבא'); ui.timer = null; setTimeout(() => { el.innerHTML = ''; toast('המנוחה נגמרה, לסט הבא!'); }, 50); }
+  if (left <= 0) { if (!restAudio) beep(); setTimeout(stopRestAudio, 2500); keepAwake(false); try { navigator.vibrate && navigator.vibrate([300, 100, 300]); } catch (e) {} if (document.hidden) notify('המנוחה נגמרה', 'זמן לסט הבא'); ui.timer = null; setTimeout(() => { el.innerHTML = ''; toast('המנוחה נגמרה, לסט הבא!'); }, 50); }
 }
 setInterval(() => { if (ui.timer) renderTimer(); }, 1000);
 
@@ -672,7 +707,7 @@ const SET = (ex, id) => ex && ex.sets.find(s => s.id === id);
 const MEAL = id => S.meals.find(m => m.id === id);
 const act = {
   tab: d => { ui.tab = d.k; ui.wid = null; ui.edit = false; ui.rid = null; ui.redit = false; },
-  water: d => { const i = +d.i, n = waterNow().n, was = S.day.water; S.day.water = was === i + 1 ? i : i + 1; if (S.day.water >= n && was < n) celebrate(`כל הכבוד ${first()}`, 'הגעת לכמות המים הרצויה היום'); },
+  water: d => { const i = +d.i, n = waterNow().n, was = S.day.water; S.day.water = was === i + 1 ? i : i + 1; ui.justFilled = S.day.water > was ? i : -1; setTimeout(() => { ui.justFilled = -1; }, 1500); if (S.day.water >= n && was < n) celebrate(`כל הכבוד ${first()}`, 'הגעת לכמות המים הרצויה היום'); },
   waterAdd: () => { S.day.water = Math.min(waterNow().n, S.day.water + 1); },
   waterSub: () => { S.day.water = Math.max(0, S.day.water - 1); },
   notif: async () => {
@@ -718,12 +753,18 @@ const act = {
     closeModal();
     const parts = [nW && nW + ' אימונים', nM && nM + ' ארוחות', nR && nR + ' מתכונים'].filter(Boolean); toast(parts.length ? 'נוספו ' + parts.join(' ו־') : 'לא נמצא מה לייבא');
   },
-  remindHelp: () => { $('#modal').innerHTML = `<div class="modal" data-a="closeModal"><div class="sheet" data-stop="1"><div class="row sp"><h2 style="margin:0">תזכורות מים באייפון</h2><button class="ghost" data-a="closeModal">סגירה</button></div><p>השעות שלך: ${bottleTimes().join(' · ')}</p>${icsHow()}</div></div>`; return 'nr'; },
+  remindHelp: () => { $('#modal').innerHTML = `<div class="modal" data-a="closeModal"><div class="sheet" data-stop="1"><div class="row sp"><h2 style="margin:0">תזכורות מים באייפון</h2><button class="ghost" data-a="closeModal">סגירה</button></div><p>השעות שלך: ${bottleTimes().join(' · ')}</p><p>הדרך האוטומטית היא קיצור דרך שיוצר כל בוקר תזכורות באפליקציית התזכורות.</p><button style="width:100%" data-a="healthSetup">להוראות</button><details><summary class="link mute" style="font-size:13px;cursor:pointer">דרכים אחרות</summary>${icsHow()}</details></div></div>`; return 'nr'; },
   setTheme: d => { S.profile.theme = d.k; applyTheme(); },
+  healthSetup: () => { if (!H().token) { H().token = newToken(); } ui.tab = 'settings'; save(); render(); setTimeout(() => { const c = $('#healthcard'); if (c) c.scrollIntoView({block: 'start'}); }, 50); fetchHealth(); return 'nr'; },
+  stepsMore: () => { ui.stepsOpen = !ui.stepsOpen; },
+  healthRun: () => { runShortcut(SC_HEALTH); return 'nr'; },
+  waterRun: () => { fetchHealth().then(() => runShortcut(SC_WATER)); return 'nr'; },
+  copyTxt: async d => { const t = d.k === 'hurl' ? healthUrl() : d.k === 'wurl' ? waterUrl() : d.t; try { await navigator.clipboard.writeText(t); toast('הועתק'); } catch (e) { $('#modal').innerHTML = `<div class="modal" data-a="closeModal"><div class="sheet" data-stop="1"><p>לא הצלחתי להעתיק. סמני והעתיקי:</p><textarea readonly style="min-height:90px;font-size:13px" dir="ltr">${h(t)}</textarea><p></p><button style="width:100%" data-a="closeModal">סגירה</button></div></div>`; } return 'nr'; },
+  sessEdit: d => { sessEditor(d.id); return 'nr'; },
   toggleEx: d => { ui.openEx[d.ex] = !ui.openEx[d.ex]; },
   toggleMeal: d => { ui.openMeal[d.m] = !ui.openMeal[d.m]; },
   addCardio: () => { const w = {id: uid(), type: 'cardio', name: 'אירובי', ex: []}; S.workouts.push(w); ui.wid = w.id; ui.edit = false; },
-  cardioDone: d => { const p = S.week.prog['c_' + d.id] || (S.week.prog['c_' + d.id] = {}); p.done = !p.done; const mi = $('#cmin'); if (mi) p.min = mi.value.trim(); if (p.done) { const all = S.workouts.filter(wDone).length >= S.profile.goal; const w = W(); celebrate(`כל הכבוד ${first()}`, all ? 'השלמת את כל האימונים של השבוע' : `סיימת את ${w ? w.name : 'האימון'}`); } },
+  cardioDone: d => { const p = S.week.prog['c_' + d.id] || (S.week.prog['c_' + d.id] = {}); p.done = !p.done; const mi = $('#cmin'); if (mi) p.min = mi.value.trim(); if (p.done) { const w0 = W(), now = Date.now(); if (w0) sessTouch(w0, now - (num(p.min) || 30) * 60000, now); const all = S.workouts.filter(wDone).length >= S.profile.goal; const w = W(); celebrate(`כל הכבוד ${first()}`, all ? 'השלמת את כל האימונים של השבוע' : `סיימת את ${w ? w.name : 'האימון'}`); } },
   rcat: d => { ui.rcat = d.k; },
   recCats: () => { recCatEditor(); return 'nr'; },
   rcAdd: () => { S.recCats.push({id: uid(), name: 'תיקייה חדשה'}); save(); recCatEditor(true); return 'nr'; },
@@ -737,15 +778,15 @@ const act = {
   dupSet: d => { const ex = EX(d.ex), i = ex.sets.findIndex(s => s.id === d.s), o = ex.sets[i]; ex.sets.splice(i + 1, 0, {id: uid(), w: o.w, r: o.r}); },
   delSet: d => { const ex = EX(d.ex); ex.sets = ex.sets.filter(s => s.id !== d.s); },
   diff: d => { const p = S.week.prog[d.s] || (S.week.prog[d.s] = {}); p.d = +d.n; },
-  doneSet: d => { const ex = EX(d.ex), s = SET(ex, d.s), p = S.week.prog[d.s] || (S.week.prog[d.s] = {}); p.done = true; p.w = s.w; p.r = s.r; const w = W(); if (w && wDone(w)) { ui.timer = null; const all = S.workouts.filter(wDone).length >= S.profile.goal; celebrate(`כל הכבוד ${first()}`, all ? 'השלמת את כל האימונים של השבוע' : `סיימת את ${w.name}`); } else if (!exDone(ex)) startTimer(num(ex.rest) || 90); },
+  doneSet: d => { const ex = EX(d.ex), s = SET(ex, d.s), p = S.week.prog[d.s] || (S.week.prog[d.s] = {}); p.done = true; p.w = s.w; p.r = s.r; const w = W(); if (w) { const now = Date.now(); sessTouch(w, now - 3 * 60000, now); } if (w && wDone(w)) { ui.timer = null; const all = S.workouts.filter(wDone).length >= S.profile.goal; celebrate(`כל הכבוד ${first()}`, all ? 'השלמת את כל האימונים של השבוע' : `סיימת את ${w.name}`); } else if (!exDone(ex)) startTimer(num(ex.rest) || 90); },
   undoSet: d => { const p = S.week.prog[d.s]; if (p) p.done = false; },
   rest: d => startTimer(num(EX(d.ex).rest) || 90),
   hist: d => { ui.hist[d.ex] = !ui.hist[d.ex]; },
   applyUp: d => { const ex = EX(d.ex); ex.sets.forEach(s => { s.w = String(d.w); }); toast(`המשקל עודכן ל־${d.w} ק״ג, בהצלחה!`); },
   dismissUp: d => { EX(d.ex).dismiss = d.wk; },
   openEx: d => { ui.wid = d.w; ui.edit = false; ui.hist[d.ex] = true; },
-  tplus: () => { if (ui.timer) ui.timer.end += 15000; },
-  tstop: () => { ui.timer = null; },
+  tplus: () => { if (ui.timer) { ui.timer.end += 15000; armRestAudio(Math.max(1, (ui.timer.end - Date.now()) / 1000)); } },
+  tstop: () => { ui.timer = null; stopRestAudio(); keepAwake(false); },
   eat: d => { S.day.eaten[d.id] = !S.day.eaten[d.id]; },
   addMeal: () => { const m = {id: uid(), name: 'ארוחה חדשה', tk: '', tp: '', items: []}; S.meals.push(m); save(); mealEditor(m.id); },
   editMeal: d => mealEditor(d.m),
@@ -853,7 +894,7 @@ document.addEventListener('change', e => {
 
 function finishOnboard(V) {
     const n = Math.max(1, Math.min(14, num(V('o-w')) || 3));
-    S = {v: 1, profile: {first: V('o-name'), last: V('o-last'), name: V('o-name') + ' ' + V('o-last'), goal: n, water: num(V('o-water')) || 3, wake: V('o-wake') || '07:00', sleep: V('o-sleep') || '23:00', kcal: num(V('o-k')) || 0, protein: num(V('o-p')) || 0},
+    S = {v: 1, profile: {first: V('o-name'), last: V('o-last'), name: V('o-name') + ' ' + V('o-last'), goal: n, water: num(V('o-water')) || 3, steps: num(V('o-steps')) || 8000, wake: V('o-wake') || '07:00', sleep: V('o-sleep') || '23:00', kcal: num(V('o-k')) || 0, protein: num(V('o-p')) || 0},
       workouts: Array.from({length: n}, (_, i) => ({id: uid(), name: 'אימון ' + (i + 1), ex: []})),
       meals: ['ארוחת בוקר', 'ארוחת צהריים', 'ארוחת ערב'].map(x => ({id: uid(), name: x, tk: '', tp: '', items: []})),
       foods: JSON.parse(JSON.stringify(DEFAULT_FOODS.concat(NEW_FOODS))), foodsV: 3, recCats: REC_CATS.map(n => ({id: uid(), name: n})), recipes: [], history: [], day: null, week: null};
@@ -863,6 +904,11 @@ document.addEventListener('submit', e => {
   e.preventDefault();
   const id = e.target.id, V = i => $('#' + i).value.trim();
   if (id === 'fauth') return authSubmit();
+  if (id === 'fsess') {
+    const s = (S.sessions || []).find(x => x.id === ui.sid);
+    if (s) { const [y, m, dd] = s.date.split('-').map(Number), at = v => { const [a, b] = v.split(':').map(Number); return new Date(y, m - 1, dd, a, b).getTime(); }; const a = at(V('ss-a')), b = at(V('ss-b')); if (b > a) { s.start = a; s.end = b; delete s.hr; delete s.hrMax; sessHr(s); } else { toast('שעת הסיום צריכה להיות אחרי ההתחלה'); return; } }
+    closeModal(); save(); render(); return;
+  }
   if (id === 'onb' && cloud.on && !cloud.user && $('#o-e')) {
     (async () => {
       const msg = $('#o-msg'), go = $('#o-go'), F = cloud.fb && cloud.fb.F;
@@ -877,7 +923,7 @@ document.addEventListener('submit', e => {
   }
   if (id === 'onb') { finishOnboard(V); return; }
   if (id === 'prof') {
-    Object.assign(S.profile, {first: V('s-name') || first(), last: V('s-last'), name: (V('s-name') || first()) + ' ' + V('s-last'), goal: Math.max(1, num(V('s-goal')) || 1), water: num(V('s-water')) || 2, wake: V('s-wake'), sleep: V('s-sleep'), kcal: num(V('s-k')) || 0, protein: num(V('s-p')) || 0});
+    Object.assign(S.profile, {first: V('s-name') || first(), last: V('s-last'), name: (V('s-name') || first()) + ' ' + V('s-last'), goal: Math.max(1, num(V('s-goal')) || 1), water: num(V('s-water')) || 2, wake: V('s-wake'), sleep: V('s-sleep'), kcal: num(V('s-k')) || 0, protein: num(V('s-p')) || 0, steps: num(V('s-steps')) || 8000});
     S.day.lastNote = -1; waterTick(true); save(); toast('נשמר');
   } else if (id === 'ffood') {
     const f = {n: V('fn'), cat: V('fc'), u: V('fu'), ul: V('ful'), k: num(V('fk')), p: num(V('fp')), f: num(V('ff')), c: num(V('fcb'))};
@@ -897,6 +943,141 @@ function importFile(file) {
     catch (e) { toast('הקובץ לא תקין'); }
   };
   rd.readAsText(file);
+}
+
+/* ---------- בריאות: צעדים, דופק, סטרייק (מקיצור דרך באייפון) ---------- */
+const SC_HEALTH = 'MyWay Health', SC_WATER = 'MyWay Water';
+const stepGoal = () => num(S.profile.steps) || 8000;
+const H = () => S.health || (S.health = {days: {}, hr: []});
+const fmtN = n => r0(n).toLocaleString('en-US');
+function newToken() { const a = new Uint8Array(18); crypto.getRandomValues(a); return Array.from(a, b => 'abcdefghijklmnopqrstuvwxyz0123456789'[b % 36]).join('') + uid() + uid(); }
+const fsBase = () => { const c = window.FB_CONFIG || {}; return `https://firestore.googleapis.com/v1/projects/${c.projectId}/databases/(default)/documents/health/${H().token}`; };
+const healthUrl = () => `${fsBase()}?key=${(window.FB_CONFIG || {}).apiKey}&updateMask.fieldPaths=raw`;
+const waterUrl = () => `${fsBase()}?key=${(window.FB_CONFIG || {}).apiKey}`;
+const runShortcut = name => { location.href = 'shortcuts://run-shortcut?name=' + encodeURIComponent(name); };
+const ago = t => { if (!t) return 'עוד לא עודכן'; const m = Math.round((Date.now() - t) / 60000); return m < 1 ? 'עודכן עכשיו' : m < 60 ? `עודכן לפני ${m} דק׳` : m < 1440 ? `עודכן לפני ${Math.round(m / 60)} שע׳` : 'עודכן ' + hm(t); };
+function pnum(l) {
+  let t = String(l).replace(/[^\d.,]/g, '');
+  if (/^\d{1,3}(,\d{3})+(\.\d+)?$/.test(t)) t = t.replace(/,/g, ''); else t = t.replace(',', '.');
+  const n = parseFloat(t); return isFinite(n) ? n : null;
+}
+function pdate(l) {
+  const m = String(l).match(/(\d{4})-(\d{1,2})-(\d{1,2})(?:[ T](\d{1,2}):(\d{2}))?/);
+  if (m) return new Date(+m[1], m[2] - 1, +m[3], +(m[4] || 0), +(m[5] || 0)).getTime();
+  const t = Date.parse(l); return isFinite(t) ? t : null;
+}
+/* פורמט הטקסט שהקיצור שולח: שורות #S (צעדים לפי יום, הישן קודם), #H (ערכי דופק), #HD (שעות הדופק) */
+function parseRaw(raw) {
+  const sec = {}; let cur = null;
+  for (const line of String(raw || '').split(/\r?\n/)) { const l = line.trim(); if (!l) continue; const m = l.match(/^#\s*([A-Z]+)/i); if (m) { cur = m[1].toUpperCase(); sec[cur] = []; continue; } if (cur) sec[cur].push(l); }
+  const steps = (sec.S || []).map(pnum).filter(v => v != null);
+  const hv = (sec.H || []).map(pnum), hd = (sec.HD || []).map(pdate);
+  const hr = hv.length === hd.length ? hv.map((v, i) => [hd[i], v]).filter(x => x[0] && x[1] > 25 && x[1] < 240) : [];
+  const hrVals = hv.filter(v => v != null && v > 25 && v < 240);
+  return {steps, hr, hrVals};
+}
+function applyHealth(raw) {
+  const p = parseRaw(raw), h = H(), today = new Date();
+  p.steps.slice(-8).reverse().forEach((v, i) => { const d = new Date(today); d.setDate(d.getDate() - i); const k = ymd(d); h.days[k] = Object.assign(h.days[k] || {}, {s: Math.round(v)}); });
+  if (p.hr.length) {
+    const cut = Date.now() - 3 * 864e5, map = new Map(h.hr.filter(x => x[0] > cut).map(x => [x[0], x[1]]));
+    for (const [t, v] of p.hr) map.set(t, v);
+    h.hr = [...map.entries()].sort((a, b) => a[0] - b[0]);
+    const t0 = new Date(today.getFullYear(), today.getMonth(), today.getDate()).getTime(), td = h.hr.filter(x => x[0] >= t0);
+    if (td.length) h.days[ymd(today)] = Object.assign(h.days[ymd(today)] || {}, {hr: Math.round(td.reduce((a, x) => a + x[1], 0) / td.length)});
+  } else if (p.hrVals.length) h.days[ymd(today)] = Object.assign(h.days[ymd(today)] || {}, {hr: Math.round(p.hrVals.reduce((a, b) => a + b, 0) / p.hrVals.length)});
+  const keep = new Date(today); keep.setDate(keep.getDate() - 60); for (const k of Object.keys(h.days)) if (k < ymd(keep)) delete h.days[k];
+  for (const s of S.sessions || []) sessHr(s);
+}
+function streak() {
+  const h = H(), g = stepGoal(), d = new Date(); let n = 0;
+  if (!((h.days[ymd(d)] || {}).s >= g)) d.setDate(d.getDate() - 1);
+  while ((h.days[ymd(d)] || {}).s >= g) { n++; d.setDate(d.getDate() - 1); }
+  return n;
+}
+function weekAvg() { const h = H(), d = new Date(), v = []; for (let i = 0; i < 7; i++) { const s = (h.days[ymd(d)] || {}).s; if (s != null) v.push(s); d.setDate(d.getDate() - 1); } return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; }
+async function fetchHealth() {
+  if (!S || !S.profile || !S.health || !S.health.token) return;
+  if (!cloud.fb) { try { await cloudInit(); } catch (e) {} if (!cloud.fb) return; }
+  const F = cloud.fb.F, ref = F.doc(cloud.fb.db, 'health', S.health.token);
+  try {
+    const snap = await F.getDoc(ref), d = snap.exists() ? snap.data() : {};
+    if (d.raw && d.raw !== S.health.lastRaw) { applyHealth(d.raw); S.health.lastRaw = d.raw; S.health.updated = Date.now(); save(); }
+    const times = bottleTimes().join('\n');
+    if (d.water !== times) await F.setDoc(ref, {water: times}, {merge: true});
+  } catch (e) { return; }
+  const t = (H().days[ymd(new Date())] || {}).s || 0;
+  if (t >= stepGoal() && !S.day.stepsParty) { S.day.stepsParty = true; save(); celebrate(`כל הכבוד ${first()}`, 'הגעת למטרת הצעדים היומית'); }
+  if (!$('#modal').innerHTML && !document.activeElement.matches('input,textarea,select')) render();
+}
+function stepsCard() {
+  const h = H(), g = stepGoal(), t = (h.days[ymd(new Date())] || {}).s, k = streak(), wa = weekAvg(), hr = (h.days[ymd(new Date())] || {}).hr;
+  if (!h.token) return `<div class="card stepc"><div class="row sp"><h3>צעדים</h3><span class="mute">יעד ${fmtN(g)}</span></div><p class="mute" style="margin:6px 0">מחברים פעם אחת את אפליקציית הבריאות (גם עם Apple Watch או Garmin), ופה יופיעו הצעדים, הדופק והסטרייק.</p><button class="sec sm" data-a="healthSetup">חיבור לבריאות</button></div>`;
+  const open = !!ui.stepsOpen;
+  return `<div class="card stepc"><div class="row sp"><h3>צעדים היום</h3><span class="mute">יעד ${fmtN(g)}</span></div>
+    <button class="snum" data-a="stepsMore" aria-expanded="${open}"><b>${t != null ? fmtN(t) : '—'}</b><span>צעדים</span>${k ? `<span class="fire">🔥 ${k}</span>` : ''}<span class="chev ${open ? 'up' : ''}" aria-hidden="true" style="margin-inline-start:auto"></span></button>
+    <div class="bar"><i style="width:${Math.min(100, (t || 0) / g * 100)}%;${(t || 0) >= g ? 'background:var(--ok)' : ''}"></i></div>
+    ${(t || 0) >= g ? '<p class="mute" style="margin:8px 0 0">הגעת ליעד היום 🎉</p>' : ''}
+    ${open ? `<div class="smore"><div><b>${wa != null ? fmtN(wa) : '—'}</b><span>ממוצע שבועי ביום</span></div><div><b>${hr || '—'}</b><span>דופק ממוצע היום</span></div><div><b>${k}</b><span>${k === 1 ? 'יום' : 'ימים'} ברצף ביעד</span></div></div>` : ''}
+    <div class="row sp"><span class="mute" style="font-size:12px">${ago(h.updated)}</span><button class="sec sm" data-a="healthRun">עדכון מהבריאות</button></div></div>`;
+}
+/* אימונים מתועדים עם שעות, לחיבור לדופק מהשעון */
+function sessTouch(w, start, end) {
+  S.sessions = S.sessions || [];
+  const d = ymd(new Date()); let s = S.sessions.find(x => x.wid === w.id && x.date === d);
+  if (!s) { s = {id: uid(), wid: w.id, name: w.name, date: d, start, end}; S.sessions.push(s); } else { s.end = Math.max(s.end, end); s.start = Math.min(s.start, start); }
+  if (S.sessions.length > 200) S.sessions = S.sessions.slice(-200);
+  sessHr(s); return s;
+}
+function sessHr(s) {
+  const pts = (H().hr || []).filter(x => x[0] >= s.start && x[0] <= s.end);
+  if (pts.length >= 2) { s.hr = Math.round(pts.reduce((a, x) => a + x[1], 0) / pts.length); s.hrMax = Math.round(Math.max(...pts.map(x => x[1]))); }
+}
+const tm = t => { const d = new Date(t); return pad(d.getHours()) + ':' + pad(d.getMinutes()); };
+function sessCard(w) {
+  const l = (S.sessions || []).filter(s => s.wid === w.id).slice(-5).reverse();
+  if (!l.length) return '';
+  return `<div class="card"><h3>❤ דופק באימונים</h3><p class="mute" style="font-size:13px;margin:2px 0 6px">השעות נרשמות לבד כשמסמנים סטים. אם השעון רשם שעות אחרות, אפשר לתקן, והדופק יחושב לפי השעון.</p>
+    ${l.map(s => `<div class="row sp sess"><span><b>${s.date.split('-').reverse().slice(0, 2).join('/')}</b> · <bdi>${tm(s.start)}–${tm(s.end)}</bdi><br><span class="mute">${s.hr ? `ממוצע ${s.hr} · שיא ${s.hrMax}` : 'אין עדיין נתוני דופק לשעות האלה'}</span></span><button class="ghost sm link" data-a="sessEdit" data-id="${s.id}">שינוי שעות</button></div>`).join('')}</div>`;
+}
+function sessEditor(id) {
+  const s = (S.sessions || []).find(x => x.id === id); if (!s) return;
+  ui.sid = id;
+  $('#modal').innerHTML = `<div class="modal" data-a="closeModal"><form class="sheet" data-stop="1" id="fsess">
+    <h2>שעות האימון ${s.date.split('-').reverse().slice(0, 2).join('/')}</h2><p class="mute">מעתיקים את שעות ההתחלה והסיום מהאימון בשעון (באפליקציית כושר או Garmin Connect).</p>
+    <div class="grid2"><div><label for="ss-a">התחלה</label><input id="ss-a" type="time" value="${tm(s.start)}"></div><div><label for="ss-b">סיום</label><input id="ss-b" type="time" value="${tm(s.end)}"></div></div>
+    <p></p><div class="row"><button class="grow">שמירה</button><button type="button" class="sec" data-a="closeModal">ביטול</button></div></form></div>`;
+}
+function healthGuide() {
+  const h = H();
+  if (!window.FB_CONFIG) return '<p class="mute">החיבור לבריאות דורש את החיבור לחשבון.</p>';
+  if (!h.token) return `<p>מחברים פעם אחת, ואז הצעדים, הדופק והאימונים מהשעון מגיעים לאפליקציה. עובד עם Apple Watch, ועם Garmin אם Garmin Connect מחובר לאפליקציית הבריאות.</p><button style="width:100%" data-a="healthSetup">התחלת חיבור</button>`;
+  return `<p class="mute">בונים פעם אחת שני קיצורי דרך באפליקציית <b>קיצורים</b> (Shortcuts) באייפון. כל העתקה כאן היא כפתור.</p>
+  <h3 style="margin-top:10px">קיצור 1: צעדים ודופק</h3>
+  <ol class="steps">
+   <li>ב"קיצורים" לוחצים <b>+</b>, ומשנים את השם למעלה ל־<button class="ghost link sm cp" data-a="copyTxt" data-t="${SC_HEALTH}">${SC_HEALTH}</button> (בדיוק ככה, באנגלית).</li>
+   <li>מוסיפים פעולה <b>חיפוש דגימות בריאות</b> (Find Health Samples): סוג <b>צעדים</b>, תאריך התחלה "בשבעת הימים האחרונים", <b>קיבוץ לפי יום</b>, מיון לפי תאריך התחלה, מהישן לחדש.</li>
+   <li>מוסיפים <b>קבלת פרטים של דגימות בריאות</b> (Get Details of Health Sample) ובוחרים <b>ערך</b>.</li>
+   <li>מוסיפים שוב <b>חיפוש דגימות בריאות</b>: סוג <b>דופק</b>, תאריך התחלה "ביומיים האחרונים", בלי קיבוץ, מיון לפי תאריך התחלה.</li>
+   <li>מוסיפים <b>קבלת פרטים</b> ובוחרים <b>ערך</b>. ועוד <b>קבלת פרטים</b> על אותן דגימות דופק, ובוחרים <b>תאריך התחלה</b>.</li>
+   <li>מוסיפים <b>עיצוב תאריך</b> (Format Date) על תאריכי ההתחלה: תבנית מותאמת אישית <button class="ghost link sm cp" data-a="copyTxt" data-t="yyyy-MM-dd HH:mm">yyyy-MM-dd HH:mm</button></li>
+   <li>מוסיפים פעולת <b>טקסט</b> וכותבים בה 4 כותרות, כל אחת בשורה משלה, ומתחת לכל כותרת את המשתנה שלה: <b>#S</b> ← ערכי הצעדים, <b>#H</b> ← ערכי הדופק, <b>#HD</b> ← התאריך המעוצב.</li>
+   <li>מוסיפים <b>קבלת תוכן של URL</b> (Get Contents of URL), ומדביקים כתובת: <button class="ghost link sm cp" data-a="copyTxt" data-k="hurl">העתקת הכתובת</button></li>
+   <li>לוחצים על החץ באותה פעולה: שיטה <b>PATCH</b>, גוף הבקשה <b>JSON</b>. מוסיפים שדה מסוג <b>מילון</b> בשם <b>fields</b>, בתוכו מילון בשם <b>raw</b>, ובתוכו שדה טקסט בשם <b>stringValue</b> שהערך שלו הוא משתנה ה<b>טקסט</b> מהשלב הקודם.</li>
+   <li>מריצים פעם אחת, ומאשרים גישה לבריאות.</li>
+  </ol>
+  <p class="mute">אחר כך, בבית, הכפתור "עדכון מהבריאות" מריץ את הקיצור. כדי שזה יקרה לבד, אפשר להוסיף ב"קיצורים" ← <b>אוטומציה</b> ← <b>אפליקציה</b>, לבחור אפליקציה שפותחים הרבה (למשל וואטסאפ), "נפתחת", <b>הפעלה מיידית</b>, ולבחור את ${SC_HEALTH}. כשהטלפון נעול אייפון לא נותן לקרוא נתוני בריאות, ולכן אוטומציה לפי שעה לא מתאימה כאן.</p>
+  <h3 style="margin-top:10px">קיצור 2: תזכורות מים</h3>
+  <ol class="steps">
+   <li>קיצור חדש בשם <button class="ghost link sm cp" data-a="copyTxt" data-t="${SC_WATER}">${SC_WATER}</button></li>
+   <li><b>קבלת תוכן של URL</b> עם הכתובת: <button class="ghost link sm cp" data-a="copyTxt" data-k="wurl">העתקת הכתובת</button></li>
+   <li><b>קבלת ערך מילון</b> (Get Dictionary Value), מפתח: <button class="ghost link sm cp" data-a="copyTxt" data-t="fields.water.stringValue">fields.water.stringValue</button></li>
+   <li><b>פיצול טקסט</b> (Split Text) לפי <b>שורות חדשות</b>.</li>
+   <li><b>חזרה עם כל אחד</b> (Repeat with Each), ובתוכה <b>הוספת תזכורת חדשה</b>: כותרת "💧 לסיים בקבוק", מפעילים <b>התראה</b> ובוחרים בה את <b>פריט חוזר</b> (Repeat Item).</li>
+   <li>ב<b>אוטומציה</b> ← <b>שעה ביום</b> ← בשעת הקימה שלך, <b>כל יום</b>, <b>הפעלה מיידית</b> ← ${SC_WATER}. כך כל בוקר נוצרות לבד תזכורות לשעות הבקבוקים של אותו יום.</li>
+  </ol>
+  <p class="mute">השעות נלקחות מההגדרות באפליקציה ומתעדכנות לבד כשמשנים יעד או שעות ערות.</p>
+  <div class="row"><button class="sec sm" data-a="healthRun">הרצת קיצור 1 לבדיקה</button><button class="sec sm" data-a="waterRun">יצירת תזכורות להיום</button></div>`;
 }
 
 /* ---------- חשבון ושמירה בענן (Firebase) ---------- */
@@ -965,6 +1146,7 @@ async function syncNow() {
   } catch (e) { cloud.err = 'offline'; }
   cloud.busy = false;
   if (cloud.conflict) return conflictBox();
+  setTimeout(fetchHealth, 100);
   if (!$('#modal').innerHTML && !document.activeElement.matches('input,textarea,select')) render();
 }
 function cloudQueue() {
@@ -1032,7 +1214,8 @@ if (S) { checkResets(); waterTick(true); }
 try { ui.noBanner = localStorage.getItem('fitapp_nobanner') === '1'; } catch (e) {}
 cloud.on = !!(window.FB_CONFIG && window.FB_CONFIG.apiKey);
 render();
-cloudInit();
+hideSplash();
+cloudInit().then(fetchHealth);
 setInterval(() => { if (!S || !S.profile) return; const ch = checkResets(); waterTick(false); if ((ch || ui.tab === 'home') && !$('#modal').innerHTML && !document.activeElement.matches('input,textarea,select')) render(); }, 30000);
-document.addEventListener('visibilitychange', () => { if (!document.hidden && cloud.user) syncNow(); if (!document.hidden && S && S.profile) { checkResets(); waterTick(true); if (!document.activeElement.matches('input,textarea,select')) render(); } });
+document.addEventListener('visibilitychange', () => { if (!document.hidden) setTimeout(fetchHealth, 600); if (!document.hidden && cloud.user) syncNow(); if (!document.hidden && S && S.profile) { checkResets(); waterTick(true); if (!document.activeElement.matches('input,textarea,select')) render(); } });
 }
