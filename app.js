@@ -559,37 +559,23 @@ function hideSplash() {
 /* ---------- טיימר מנוחה ---------- */
 let actx = null;
 function beep() { try { if (!actx) return; const o = actx.createOscillator(), g = actx.createGain(); o.frequency.value = 880; o.connect(g); g.connect(actx.destination); g.gain.value = 0.2; o.start(); o.stop(actx.currentTime + 0.4); } catch (e) {} }
-let wake = null, restAudio = null;
+let wake = null;
 async function keepAwake(on) {
   try { if (on && !wake && navigator.wakeLock) { wake = await navigator.wakeLock.request('screen'); wake.addEventListener('release', () => { wake = null; }); } else if (!on && wake) { await wake.release(); wake = null; } } catch (e) { wake = null; }
 }
-/* קובץ שמע אחד: שקט עד סוף המנוחה ואז צפצוף. כך הצליל יכול להתנגן גם אם הדפדפן מושהה */
-function restWav(sec) {
-  const rate = 8000, beepS = 1.6, n = Math.round((sec + beepS) * rate), b = new Uint8Array(44 + n), v = new DataView(b.buffer);
-  const w = (o, s) => { for (let i = 0; i < s.length; i++) b[o + i] = s.charCodeAt(i); };
-  w(0, 'RIFF'); v.setUint32(4, 36 + n, true); w(8, 'WAVEfmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true); v.setUint32(24, rate, true); v.setUint32(28, rate, true); v.setUint16(32, 1, true); v.setUint16(34, 8, true); w(36, 'data'); v.setUint32(40, n, true);
-  const s0 = Math.round(sec * rate);
-  for (let i = 0; i < n; i++) { let x = 128; if (i >= s0) { const t = (i - s0) / rate, on = (t % 0.55) < 0.38; if (on) x = 128 + Math.round(90 * Math.sin(2 * Math.PI * 880 * t)); } b[44 + i] = x; }
-  return URL.createObjectURL(new Blob([b], {type: 'audio/wav'}));
-}
-function armRestAudio(sec) {
-  try {
-    if (restAudio) { restAudio.pause(); URL.revokeObjectURL(restAudio.src); }
-    restAudio = new Audio(restWav(sec)); restAudio.play().catch(() => { restAudio = null; });
-    if ('mediaSession' in navigator) navigator.mediaSession.metadata = new MediaMetadata({title: 'מנוחה בין סטים', artist: 'My Way'});
-  } catch (e) { restAudio = null; }
-}
-function stopRestAudio() { try { if (restAudio) { restAudio.pause(); URL.revokeObjectURL(restAudio.src); } } catch (e) {} restAudio = null; }
+function ambientAudio() { try { if (navigator.audioSession) navigator.audioSession.type = 'ambient'; } catch (e) {} }
+ambientAudio();
 function startTimer(sec) {
+  ambientAudio();
   try { actx = actx || new (window.AudioContext || window.webkitAudioContext)(); actx.resume && actx.resume(); } catch (e) {}
-  ui.timer = {end: Date.now() + sec * 1000}; armRestAudio(sec); keepAwake(true); renderTimer();
+  ui.timer = {end: Date.now() + sec * 1000}; keepAwake(true); renderTimer();
 }
 function renderTimer() {
   const el = $('#timer');
   if (!ui.timer) { el.innerHTML = ''; return; }
   const left = Math.max(0, Math.ceil((ui.timer.end - Date.now()) / 1000));
   el.innerHTML = `<div class="timer" role="timer"><span>מנוחה</span><b>${Math.floor(left / 60)}:${pad(left % 60)}</b><button class="sm" data-a="tplus">+15</button><button class="sm" data-a="tstop">סיום</button></div>`;
-  if (left <= 0) { if (!restAudio) beep(); setTimeout(stopRestAudio, 2500); keepAwake(false); try { navigator.vibrate && navigator.vibrate([300, 100, 300]); } catch (e) {} if (document.hidden) notify('המנוחה נגמרה', 'זמן לסט הבא'); ui.timer = null; setTimeout(() => { el.innerHTML = ''; toast('המנוחה נגמרה, לסט הבא!'); }, 50); }
+  if (left <= 0) { beep(); keepAwake(false); try { navigator.vibrate && navigator.vibrate([300, 100, 300]); } catch (e) {} if (document.hidden) notify('המנוחה נגמרה', 'זמן לסט הבא'); ui.timer = null; setTimeout(() => { el.innerHTML = ''; toast('המנוחה נגמרה, לסט הבא!'); }, 50); }
 }
 setInterval(() => { if (ui.timer) renderTimer(); }, 1000);
 
@@ -785,8 +771,8 @@ const act = {
   applyUp: d => { const ex = EX(d.ex); ex.sets.forEach(s => { s.w = String(d.w); }); toast(`המשקל עודכן ל־${d.w} ק״ג, בהצלחה!`); },
   dismissUp: d => { EX(d.ex).dismiss = d.wk; },
   openEx: d => { ui.wid = d.w; ui.edit = false; ui.hist[d.ex] = true; },
-  tplus: () => { if (ui.timer) { ui.timer.end += 15000; armRestAudio(Math.max(1, (ui.timer.end - Date.now()) / 1000)); } },
-  tstop: () => { ui.timer = null; stopRestAudio(); keepAwake(false); },
+  tplus: () => { if (ui.timer) ui.timer.end += 15000; },
+  tstop: () => { ui.timer = null; keepAwake(false); },
   eat: d => { S.day.eaten[d.id] = !S.day.eaten[d.id]; },
   addMeal: () => { const m = {id: uid(), name: 'ארוחה חדשה', tk: '', tp: '', items: []}; S.meals.push(m); save(); mealEditor(m.id); },
   editMeal: d => mealEditor(d.m),
@@ -1015,7 +1001,7 @@ function stepsCard() {
   if (!h.token) return `<div class="card stepc"><div class="row sp"><h3>צעדים</h3><span class="mute">יעד ${fmtN(g)}</span></div><p class="mute" style="margin:6px 0">מחברים פעם אחת את אפליקציית הבריאות (גם עם Apple Watch או Garmin), ופה יופיעו הצעדים, הדופק והסטרייק.</p><button class="sec sm" data-a="healthSetup">חיבור לבריאות</button></div>`;
   const open = !!ui.stepsOpen;
   return `<div class="card stepc"><div class="row sp"><h3>צעדים היום</h3><span class="mute">יעד ${fmtN(g)}</span></div>
-    <button class="snum" data-a="stepsMore" aria-expanded="${open}"><b>${t != null ? fmtN(t) : '—'}</b><span>צעדים</span>${k ? `<span class="fire">🔥 ${k}</span>` : ''}<span class="chev ${open ? 'up' : ''}" aria-hidden="true" style="margin-inline-start:auto"></span></button>
+    <button class="snum" data-a="stepsMore" aria-expanded="${open}"><b>${t != null ? fmtN(t) : '—'}</b><span>/ ${fmtN(g)} צעדים</span>${k ? `<span class="fire">🔥 ${k}</span>` : ''}<span class="chev ${open ? 'up' : ''}" aria-hidden="true" style="margin-inline-start:auto"></span></button>
     <div class="bar"><i style="width:${Math.min(100, (t || 0) / g * 100)}%;${(t || 0) >= g ? 'background:var(--ok)' : ''}"></i></div>
     ${(t || 0) >= g ? '<p class="mute" style="margin:8px 0 0">הגעת ליעד היום 🎉</p>' : ''}
     ${open ? `<div class="smore"><div><b>${wa != null ? fmtN(wa) : '—'}</b><span>ממוצע שבועי ביום</span></div><div><b>${hr || '—'}</b><span>דופק ממוצע היום</span></div><div><b>${k}</b><span>${k === 1 ? 'יום' : 'ימים'} ברצף ביעד</span></div></div>` : ''}
