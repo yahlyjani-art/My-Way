@@ -384,7 +384,8 @@ function vWorkout(w) {
   if (isCardio(w)) return vCardio(w);
   const E = ui.edit;
   const head = `<div class="row sp"><button class="ghost" data-a="backW">→ חזרה</button>${E ? '' : '<button class="sec sm" data-a="toggleEdit">עריכה</button>'}</div>`;
-  const title = E ? `<label for="wn">שם האימון</label><input id="wn" data-f="wname" value="${h(w.name)}" placeholder="שם האימון">` : `<h1>${h(w.name)}</h1>${wDone(w) ? '<span class="pill ok">האימון הושלם</span>' : ''}`;
+  const title = E ? `<label for="wn">שם האימון</label><input id="wn" data-f="wname" value="${h(w.name)}" placeholder="שם האימון">
+    ${w.ex.length ? `<div class="card" style="margin-top:12px"><label for="wrest" style="margin-top:0">מנוחה בין סטים לכל התרגילים (שניות)</label><div class="row" style="flex-wrap:nowrap"><input id="wrest" inputmode="numeric" style="width:110px" value="${h(w.ex[0].rest)}"><button class="sec grow" data-a="restAll">החלה על כל האימון</button></div></div>` : ''}` : `<h1>${h(w.name)}</h1>${wDone(w) ? '<span class="pill ok">האימון הושלם</span>' : ''}`;
   const exs = w.ex.map((ex, ei) => {
     const open = !E && !!ui.openEx[ex.id];
     const sg = !E && suggestUp(ex), hint = sg ? `<div class="hint uphint"><b>⬆ זמן להעלות משקל</b><br>שלושה שבועות ברצף על ${sg.w} ק״ג, וכל הסטים דורגו מתחת ל־4 ברמת קושי. מה דעתך לנסות ${sg.next} ק״ג?
@@ -745,8 +746,9 @@ const act = {
   stepsMore: () => { ui.stepsOpen = !ui.stepsOpen; },
   healthRun: () => { runShortcut(SC_HEALTH); return 'nr'; },
   waterRun: () => { fetchHealth().then(() => runShortcut(SC_WATER)); return 'nr'; },
-  copyTxt: async d => { const t = d.k === 'hurl' ? healthUrl() : d.k === 'wurl' ? waterUrl() : d.t; try { await navigator.clipboard.writeText(t); toast('הועתק'); } catch (e) { $('#modal').innerHTML = `<div class="modal" data-a="closeModal"><div class="sheet" data-stop="1"><p>לא הצלחתי להעתיק. סמני והעתיקי:</p><textarea readonly style="min-height:90px;font-size:13px" dir="ltr">${h(t)}</textarea><p></p><button style="width:100%" data-a="closeModal">סגירה</button></div></div>`; } return 'nr'; },
+  copyTxt: async d => { const t = d.k === 'pre' ? fsPre() : d.k === 'sufh' ? urlSuffixH() : d.k === 'sufw' ? urlSuffixW() : d.t; try { await navigator.clipboard.writeText(t); toast('הועתק'); } catch (e) { $('#modal').innerHTML = `<div class="modal" data-a="closeModal"><div class="sheet" data-stop="1"><p>לא הצלחתי להעתיק. סמני והעתיקי:</p><textarea readonly style="min-height:90px;font-size:13px" dir="ltr">${h(t)}</textarea><p></p><button style="width:100%" data-a="closeModal">סגירה</button></div></div>`; } return 'nr'; },
   sessEdit: d => { sessEditor(d.id); return 'nr'; },
+  restAll: () => { const v = num($('#wrest').value); if (!(v > 0)) { toast('צריך לכתוב מספר שניות'); return 'nr'; } W().ex.forEach(e => { e.rest = v; }); toast(`המנוחה עודכנה ל־${v} שניות בכל התרגילים`); },
   toggleEx: d => { ui.openEx[d.ex] = !ui.openEx[d.ex]; },
   toggleMeal: d => { ui.openMeal[d.m] = !ui.openMeal[d.m]; },
   addCardio: () => { const w = {id: uid(), type: 'cardio', name: 'אירובי', ex: []}; S.workouts.push(w); ui.wid = w.id; ui.edit = false; },
@@ -937,10 +939,19 @@ const stepGoal = () => num(S.profile.steps) || 8000;
 const H = () => S.health || (S.health = {days: {}, hr: []});
 const fmtN = n => r0(n).toLocaleString('en-US');
 function newToken() { const a = new Uint8Array(18); crypto.getRandomValues(a); return Array.from(a, b => 'abcdefghijklmnopqrstuvwxyz0123456789'[b % 36]).join('') + uid() + uid(); }
-const fsBase = () => { const c = window.FB_CONFIG || {}; return `https://firestore.googleapis.com/v1/projects/${c.projectId}/databases/(default)/documents/health/${H().token}`; };
-const healthUrl = () => `${fsBase()}?key=${(window.FB_CONFIG || {}).apiKey}&updateMask.fieldPaths=raw`;
-const waterUrl = () => `${fsBase()}?key=${(window.FB_CONFIG || {}).apiKey}`;
-const runShortcut = name => { location.href = 'shortcuts://run-shortcut?name=' + encodeURIComponent(name); };
+/* קישורי iCloud לקיצורים המוכנים. כל עוד ריק, מוצגות הוראות בנייה (פעם אחת, למי שמכינה את הקיצור) */
+const SC_LINKS = {health: '', water: ''};
+const fsPre = () => { const c = window.FB_CONFIG || {}; return `https://firestore.googleapis.com/v1/projects/${c.projectId}/databases/(default)/documents/health/`; };
+const urlSuffixH = () => `?key=${(window.FB_CONFIG || {}).apiKey}&updateMask.fieldPaths=raw`;
+const urlSuffixW = () => `?key=${(window.FB_CONFIG || {}).apiKey}`;
+/* הקוד האישי עובר לקיצור כקלט, כך שאותו קיצור עובד לכל משתמשת בלי עריכה */
+const runShortcut = name => { location.href = 'shortcuts://run-shortcut?name=' + encodeURIComponent(name) + '&input=text&text=' + encodeURIComponent(H().token || ''); };
+const HSTAT = {
+  rules: 'Firebase חוסם את הנתונים: צריך להדביק את הכללים החדשים ב־Firestore ← Rules ← Publish.',
+  nodata: 'החיבור תקין, אבל הקיצור "MyWay Health" עוד לא שלח נתונים. בדקי שהוא קיים בשם הזה בדיוק, ושהוא רץ בלי שגיאה.',
+  badformat: 'הקיצור שלח נתונים, אבל בלי מספרי צעדים מתחת ל־#S. בהגדרות ← חיבור לבריאות אפשר לראות מה הגיע.',
+  offline: 'אין חיבור לאינטרנט כרגע, ננסה שוב כשיחזור.'
+};
 const ago = t => { if (!t) return 'עוד לא עודכן'; const m = Math.round((Date.now() - t) / 60000); return m < 1 ? 'עודכן עכשיו' : m < 60 ? `עודכן לפני ${m} דק׳` : m < 1440 ? `עודכן לפני ${Math.round(m / 60)} שע׳` : 'עודכן ' + hm(t); };
 function pnum(l) {
   let t = String(l).replace(/[^\d.,]/g, '');
@@ -988,10 +999,12 @@ async function fetchHealth() {
   const F = cloud.fb.F, ref = F.doc(cloud.fb.db, 'health', S.health.token);
   try {
     const snap = await F.getDoc(ref), d = snap.exists() ? snap.data() : {};
+    ui.hRaw = d.raw || '';
+    ui.hStat = !d.raw ? 'nodata' : parseRaw(d.raw).steps.length ? 'ok' : 'badformat';
     if (d.raw && d.raw !== S.health.lastRaw) { applyHealth(d.raw); S.health.lastRaw = d.raw; S.health.updated = Date.now(); save(); }
     const times = bottleTimes().join('\n');
     if (d.water !== times) await F.setDoc(ref, {water: times}, {merge: true});
-  } catch (e) { return; }
+  } catch (e) { ui.hStat = /permission/i.test(String(e && (e.code || e.message))) ? 'rules' : 'offline'; if (!$('#modal').innerHTML && !document.activeElement.matches('input,textarea,select')) render(); return; }
   const t = (H().days[ymd(new Date())] || {}).s || 0;
   if (t >= stepGoal() && !S.day.stepsParty) { S.day.stepsParty = true; save(); celebrate(`כל הכבוד ${first()}`, 'הגעת למטרת הצעדים היומית'); }
   if (!$('#modal').innerHTML && !document.activeElement.matches('input,textarea,select')) render();
@@ -1005,6 +1018,7 @@ function stepsCard() {
     <div class="bar"><i style="width:${Math.min(100, (t || 0) / g * 100)}%;${(t || 0) >= g ? 'background:var(--ok)' : ''}"></i></div>
     ${(t || 0) >= g ? '<p class="mute" style="margin:8px 0 0">הגעת ליעד היום 🎉</p>' : ''}
     ${open ? `<div class="smore"><div><b>${wa != null ? fmtN(wa) : '—'}</b><span>ממוצע שבועי ביום</span></div><div><b>${hr || '—'}</b><span>דופק ממוצע היום</span></div><div><b>${k}</b><span>${k === 1 ? 'יום' : 'ימים'} ברצף ביעד</span></div></div>` : ''}
+    ${ui.hStat && ui.hStat !== 'ok' ? `<p class="hwarn">${HSTAT[ui.hStat]}</p>` : ''}
     <div class="row sp"><span class="mute" style="font-size:12px">${ago(h.updated)}</span><button class="sec sm" data-a="healthRun">עדכון מהבריאות</button></div></div>`;
 }
 /* אימונים מתועדים עם שעות, לחיבור לדופק מהשעון */
@@ -1035,35 +1049,48 @@ function sessEditor(id) {
     <p></p><div class="row"><button class="grow">שמירה</button><button type="button" class="sec" data-a="closeModal">ביטול</button></div></form></div>`;
 }
 function healthGuide() {
-  const h = H();
+  const hh = H();
   if (!window.FB_CONFIG) return '<p class="mute">החיבור לבריאות דורש את החיבור לחשבון.</p>';
-  if (!h.token) return `<p>מחברים פעם אחת, ואז הצעדים, הדופק והאימונים מהשעון מגיעים לאפליקציה. עובד עם Apple Watch, ועם Garmin אם Garmin Connect מחובר לאפליקציית הבריאות.</p><button style="width:100%" data-a="healthSetup">התחלת חיבור</button>`;
-  return `<p class="mute">בונים פעם אחת שני קיצורי דרך באפליקציית <b>קיצורים</b> (Shortcuts) באייפון. כל העתקה כאן היא כפתור.</p>
+  if (!hh.token) return `<p>מחברים פעם אחת, ואז הצעדים, הדופק והאימונים מהשעון מגיעים לאפליקציה. עובד עם Apple Watch, ועם Garmin אם Garmin Connect מחובר לאפליקציית הבריאות.</p><button style="width:100%" data-a="healthSetup">התחלת חיבור</button>`;
+  const ready = SC_LINKS.health && SC_LINKS.water;
+  const user = `<ol class="steps">
+    <li>לוחצים <a class="link" href="${SC_LINKS.health}" target="_blank" rel="noopener">הוספת קיצור הצעדים</a> ← "הוספת קיצור".</li>
+    <li>לוחצים <a class="link" href="${SC_LINKS.water}" target="_blank" rel="noopener">הוספת קיצור המים</a> ← "הוספת קיצור".</li>
+    <li>חוזרים לכאן ולוחצים "עדכון מהבריאות". בפעם הראשונה האייפון שואל אם לאשר גישה לבריאות: מאשרים הכל.</li>
+    <li>לוחצים "יצירת תזכורות להיום" ומאשרים גישה לתזכורות.</li></ol>
+    <p class="mute">רוצה שזה יקרה לבד? ב"קיצורים" ← <b>אוטומציה</b> ← <b>אפליקציה</b> ← וואטסאפ (או אפליקציה שפותחים הרבה) ← "נפתחת" ← <b>הפעלה מיידית</b> ← ${SC_HEALTH}. ולמים: <b>שעה ביום</b> ← שעת הקימה ← כל יום ← <b>הפעלה מיידית</b> ← ${SC_WATER}.</p>`;
+  const cp = (k, t) => `<button class="ghost link sm cp" data-a="copyTxt" ${k ? `data-k="${k}"` : `data-t="${h(t)}"`}>${k ? (k === 'pre' ? 'העתקת תחילת הכתובת' : 'העתקת סוף הכתובת') : h(t)}</button>`;
+  const start = `<li>מוסיפים פעולת <b>אם</b> (If): <b>קלט קיצור</b> ← "יש ערך כלשהו". בתוך ה"אם" מוסיפים <b>שמירת קובץ</b> (Save File) של <b>קלט קיצור</b>: מכבים "לשאול איפה לשמור", נתיב ${cp('', 'myway.txt')}, ומפעילים "החלפה".</li>
+     <li>אחרי ה"סוף אם" מוסיפים <b>קבלת קובץ מתיקייה</b> (Get File): תיקיית קיצורים, נתיב ${cp('', 'myway.txt')}, ומכבים "שגיאה אם לא נמצא".</li>`;
+  const builder = `<p class="mute">ההוראות האלה הן רק בשבילך, פעם אחת. אחרי שתשתפי את שני הקיצורים, כל מי שמשתמשת באפליקציה רק לוחצת "הוספה".</p>
   <h3 style="margin-top:10px">קיצור 1: צעדים ודופק</h3>
   <ol class="steps">
-   <li>ב"קיצורים" לוחצים <b>+</b>, ומשנים את השם למעלה ל־<button class="ghost link sm cp" data-a="copyTxt" data-t="${SC_HEALTH}">${SC_HEALTH}</button> (בדיוק ככה, באנגלית).</li>
-   <li>מוסיפים פעולה <b>חיפוש דגימות בריאות</b> (Find Health Samples): סוג <b>צעדים</b>, תאריך התחלה "בשבעת הימים האחרונים", <b>קיבוץ לפי יום</b>, מיון לפי תאריך התחלה, מהישן לחדש.</li>
-   <li>מוסיפים <b>קבלת פרטים של דגימות בריאות</b> (Get Details of Health Sample) ובוחרים <b>ערך</b>.</li>
-   <li>מוסיפים שוב <b>חיפוש דגימות בריאות</b>: סוג <b>דופק</b>, תאריך התחלה "ביומיים האחרונים", בלי קיבוץ, מיון לפי תאריך התחלה.</li>
-   <li>מוסיפים <b>קבלת פרטים</b> ובוחרים <b>ערך</b>. ועוד <b>קבלת פרטים</b> על אותן דגימות דופק, ובוחרים <b>תאריך התחלה</b>.</li>
-   <li>מוסיפים <b>עיצוב תאריך</b> (Format Date) על תאריכי ההתחלה: תבנית מותאמת אישית <button class="ghost link sm cp" data-a="copyTxt" data-t="yyyy-MM-dd HH:mm">yyyy-MM-dd HH:mm</button></li>
-   <li>מוסיפים פעולת <b>טקסט</b> וכותבים בה 4 כותרות, כל אחת בשורה משלה, ומתחת לכל כותרת את המשתנה שלה: <b>#S</b> ← ערכי הצעדים, <b>#H</b> ← ערכי הדופק, <b>#HD</b> ← התאריך המעוצב.</li>
-   <li>מוסיפים <b>קבלת תוכן של URL</b> (Get Contents of URL), ומדביקים כתובת: <button class="ghost link sm cp" data-a="copyTxt" data-k="hurl">העתקת הכתובת</button></li>
-   <li>לוחצים על החץ באותה פעולה: שיטה <b>PATCH</b>, גוף הבקשה <b>JSON</b>. מוסיפים שדה מסוג <b>מילון</b> בשם <b>fields</b>, בתוכו מילון בשם <b>raw</b>, ובתוכו שדה טקסט בשם <b>stringValue</b> שהערך שלו הוא משתנה ה<b>טקסט</b> מהשלב הקודם.</li>
-   <li>מריצים פעם אחת, ומאשרים גישה לבריאות.</li>
+   <li>ב"קיצורים" לוחצים <b>+</b> ומשנים את השם ל־${cp('', SC_HEALTH)}</li>
+   ${start}
+   <li><b>מצא דגימות בריאות</b> (לב ורוד): סוג <b>צעדים</b>, תאריך התחלה "בשבעת הימים האחרונים", <b>קיבוץ לפי יום</b>, מיון מהישן לחדש.</li>
+   <li><b>קבלת פרטים של דגימות בריאות</b> ← <b>ערך</b>.</li>
+   <li>שוב <b>מצא דגימות בריאות</b>: סוג <b>דופק</b>, "ביומיים האחרונים", בלי קיבוץ.</li>
+   <li><b>קבלת פרטים</b> ← <b>ערך</b>. ועוד <b>קבלת פרטים</b> על אותן דגימות דופק ← <b>תאריך התחלה</b>.</li>
+   <li><b>עיצוב תאריך</b> על תאריכי ההתחלה: מותאם אישית ${cp('', 'yyyy-MM-dd HH:mm')}</li>
+   <li>פעולת <b>טקסט</b> עם 4 כותרות, כל אחת בשורה משלה: <b>#S</b> ומתחתיה ערכי הצעדים, <b>#H</b> ומתחתיה ערכי הדופק, <b>#HD</b> ומתחתיה התאריך המעוצב.</li>
+   <li><b>קבלת תוכן של URL</b>. הכתובת בנויה משלושה חלקים צמודים: ${cp('pre')} ← המשתנה <b>קובץ</b> משלב 3 ← ${cp('sufh')}</li>
+   <li>בחץ של הפעולה: שיטה <b>PATCH</b>, גוף <b>JSON</b>: מילון <b>fields</b> ← בתוכו מילון <b>raw</b> ← בתוכו טקסט <b>stringValue</b> = משתנה ה<b>טקסט</b>.</li>
   </ol>
-  <p class="mute">אחר כך, בבית, הכפתור "עדכון מהבריאות" מריץ את הקיצור. כדי שזה יקרה לבד, אפשר להוסיף ב"קיצורים" ← <b>אוטומציה</b> ← <b>אפליקציה</b>, לבחור אפליקציה שפותחים הרבה (למשל וואטסאפ), "נפתחת", <b>הפעלה מיידית</b>, ולבחור את ${SC_HEALTH}. כשהטלפון נעול אייפון לא נותן לקרוא נתוני בריאות, ולכן אוטומציה לפי שעה לא מתאימה כאן.</p>
   <h3 style="margin-top:10px">קיצור 2: תזכורות מים</h3>
   <ol class="steps">
-   <li>קיצור חדש בשם <button class="ghost link sm cp" data-a="copyTxt" data-t="${SC_WATER}">${SC_WATER}</button></li>
-   <li><b>קבלת תוכן של URL</b> עם הכתובת: <button class="ghost link sm cp" data-a="copyTxt" data-k="wurl">העתקת הכתובת</button></li>
-   <li><b>קבלת ערך מילון</b> (Get Dictionary Value), מפתח: <button class="ghost link sm cp" data-a="copyTxt" data-t="fields.water.stringValue">fields.water.stringValue</button></li>
-   <li><b>פיצול טקסט</b> (Split Text) לפי <b>שורות חדשות</b>.</li>
-   <li><b>חזרה עם כל אחד</b> (Repeat with Each), ובתוכה <b>הוספת תזכורת חדשה</b>: כותרת "💧 לסיים בקבוק", מפעילים <b>התראה</b> ובוחרים בה את <b>פריט חוזר</b> (Repeat Item).</li>
-   <li>ב<b>אוטומציה</b> ← <b>שעה ביום</b> ← בשעת הקימה שלך, <b>כל יום</b>, <b>הפעלה מיידית</b> ← ${SC_WATER}. כך כל בוקר נוצרות לבד תזכורות לשעות הבקבוקים של אותו יום.</li>
+   <li>קיצור חדש בשם ${cp('', SC_WATER)}</li>
+   ${start}
+   <li><b>קבלת תוכן של URL</b>: ${cp('pre')} ← המשתנה <b>קובץ</b> ← ${cp('sufw')}</li>
+   <li><b>קבלת ערך מילון</b>, מפתח ${cp('', 'fields.water.stringValue')}</li>
+   <li><b>פיצול טקסט</b> לפי שורות חדשות.</li>
+   <li><b>חזרה עם כל אחד</b>, ובתוכה <b>הוספת תזכורת חדשה</b>: "💧 לסיים בקבוק", <b>התראה</b> = <b>פריט חוזר</b>.</li>
   </ol>
-  <p class="mute">השעות נלקחות מההגדרות באפליקציה ומתעדכנות לבד כשמשנים יעד או שעות ערות.</p>
-  <div class="row"><button class="sec sm" data-a="healthRun">הרצת קיצור 1 לבדיקה</button><button class="sec sm" data-a="waterRun">יצירת תזכורות להיום</button></div>`;
+  <p class="mute">בדיקה: חוזרים לכאן ולוחצים "הרצת קיצור 1". כשהבדיקה למטה אומרת ✓, משתפים כל קיצור: לחיצה ארוכה ← <b>שיתוף</b> ← <b>העתקת קישור iCloud</b>, ושולחים לי את שני הקישורים.</p>`;
+  return `${ready ? user : builder}
+  <div class="row"><button class="sec sm" data-a="healthRun">${ready ? 'עדכון מהבריאות' : 'הרצת קיצור 1 לבדיקה'}</button><button class="sec sm" data-a="waterRun">יצירת תזכורות להיום</button></div>
+  <h3 style="margin-top:14px">בדיקת חיבור</h3>
+  <p class="mute">${ui.hStat === 'ok' ? '✓ הנתונים מגיעים. ' + ago(hh.updated) : ui.hStat ? HSTAT[ui.hStat] : 'בודק…'}</p>
+  ${ui.hRaw ? `<details><summary class="link mute" style="font-size:13px;cursor:pointer">מה הגיע מהקיצור</summary><pre class="rawbox" dir="ltr">${h(ui.hRaw.slice(0, 600))}</pre></details>` : ''}`;
 }
 
 /* ---------- חשבון ושמירה בענן (Firebase) ---------- */
