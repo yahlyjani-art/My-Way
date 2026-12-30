@@ -940,7 +940,7 @@ function importFile(file) {
 /* ---------- בריאות: צעדים, דופק, סטרייק (מקיצור דרך באייפון) ---------- */
 const SC_HEALTH = 'MyWay Health', SC_WATER = 'MyWay Water';
 const stepGoal = () => num(S.profile.steps) || 8000;
-const APPV = 'fit-v29';
+const APPV = 'fit-v30';
 const H = () => S.health || (S.health = {days: {}, hr: []});
 const fmtN = n => r0(n).toLocaleString('en-US');
 function newToken() { const a = new Uint8Array(18); crypto.getRandomValues(a); return Array.from(a, b => 'abcdefghijklmnopqrstuvwxyz0123456789'[b % 36]).join('') + uid() + uid(); }
@@ -976,7 +976,7 @@ function pdate(l) {
   if (m) return new Date(+m[1], m[2] - 1, +m[3], +(m[4] || 0), +(m[5] || 0)).getTime();
   const t = Date.parse(l.replace(/\s+at\s+/i, ' ')); return isFinite(t) ? t : null;
 }
-/* פורמט הטקסט שהקיצור שולח: שורות #S (צעדים לפי יום, הישן קודם), #H (ערכי דופק), #HD (שעות הדופק) */
+/* פורמט הטקסט שהקיצור שולח: שורות #S (צעדים לפי יום, הישן קודם), #H (ערכי דופק), #HD (שעות הדופק), #T (מתי הקיצור רץ) */
 function parseRaw(raw) {
   const sec = {}; let cur = null;
   for (const line of String(raw || '').split(/\r?\n/)) { const l = line.trim(); if (!l) continue; const m = l.match(/^#\s*([A-Z]+)/i); if (m) { cur = m[1].toUpperCase(); sec[cur] = []; continue; } if (cur) sec[cur].push(l); }
@@ -984,7 +984,8 @@ function parseRaw(raw) {
   const hv = (sec.H || []).map(pnum), hd = (sec.HD || []).map(pdate);
   const hr = hv.length === hd.length ? hv.map((v, i) => [hd[i], v]).filter(x => x[0] && x[1] > 25 && x[1] < 240) : [];
   const hrVals = hv.filter(v => v != null && v > 25 && v < 240);
-  return {steps, hr, hrVals};
+  const sent = sec.T && sec.T[0] ? pdate(sec.T[0]) : null;
+  return {steps, hr, hrVals, sent};
 }
 function rawSummary(raw) {
   const sec = {}; let cur = null;
@@ -1025,7 +1026,7 @@ async function fetchHealth() {
     const snap = await F.getDoc(ref), d = snap.exists() ? snap.data() : {};
     ui.hRaw = d.raw || '';
     ui.hStat = !d.raw ? 'nodata' : parseRaw(d.raw).steps.length ? 'ok' : 'badformat';
-    if (d.raw && (d.raw !== S.health.lastRaw || S.health.pv !== 3)) { applyHealth(d.raw); S.health.lastRaw = d.raw; S.health.pv = 3; S.health.updated = Date.now(); save(); }
+    if (d.raw && (d.raw !== S.health.lastRaw || S.health.pv !== 3)) { applyHealth(d.raw); S.health.lastRaw = d.raw; S.health.pv = 3; { const t = parseRaw(d.raw).sent; S.health.updated = t && t < Date.now() + 6e4 && t > Date.now() - 864e5 ? Math.min(t, Date.now()) : Date.now(); } save(); }
     const times = bottleTimes().join('\n');
     if (d.water !== times) await F.setDoc(ref, {water: times}, {merge: true});
   } catch (e) { ui.hStat = /permission/i.test(String(e && (e.code || e.message))) ? 'rules' : 'offline'; if (!$('#modal').innerHTML && !document.activeElement.matches('input,textarea,select')) render(); return; }
@@ -1137,7 +1138,7 @@ function healthGuide() {
    <li>שוב <b>מצא דגימות בריאות</b>: סוג <b>דופק</b>, "ביומיים האחרונים", בלי קיבוץ.</li>
    <li><b>קבלת פרטים</b> ← <b>ערך</b>. ועוד <b>קבלת פרטים</b> על אותן דגימות דופק ← <b>תאריך התחלה</b>.</li>
    <li><b>עיצוב תאריך</b> על תאריכי ההתחלה: מותאם אישית ${cp('', 'yyyy-MM-dd HH:mm')}</li>
-   <li>פעולת <b>טקסט</b> עם 4 כותרות, כל אחת בשורה משלה: <b>#S</b> ומתחתיה ערכי הצעדים, <b>#H</b> ומתחתיה ערכי הדופק, <b>#HD</b> ומתחתיה התאריך המעוצב.</li>
+   <li>פעולת <b>טקסט</b> עם 4 כותרות, כל אחת בשורה משלה: <b>#S</b> ומתחתיה ערכי הצעדים, <b>#H</b> ומתחתיה ערכי הדופק, <b>#HD</b> ומתחתיה התאריך המעוצב, ובסוף <b>#T</b> ומתחתיה המשתנה <b>תאריך נוכחי</b> (כדי שהאפליקציה תדע מתי הקיצור רץ).</li>
    <li><b>קבלת תוכן של כתובת אינטרנט</b>. בכתובת שמים רק משתנה אחד: <b>קובץ</b> משלב 3 (האפליקציה שולחת את הכתובת המלאה).</li>
    <li>בחץ של הפעולה: שיטה <b>PATCH</b>, גוף <b>JSON</b>: מילון <b>fields</b> ← בתוכו מילון <b>raw</b> ← בתוכו טקסט <b>stringValue</b> = משתנה ה<b>טקסט</b>.</li>
   </ol>
