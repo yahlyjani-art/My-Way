@@ -1030,7 +1030,7 @@ function stepsCard() {
   const t = day.s, hr = day.hr, k = streak(off), wa = weekAvg(off), open = !!ui.stepsOpen, hit = (t || 0) >= g;
   const arrow = (a, label, dis, cls) => `<button class="ghost sarr" data-a="${a}" aria-label="${label}" ${dis ? 'disabled' : ''}><i class="${cls}" aria-hidden="true"></i></button>`;
   return `<div class="card stepc"><div class="row sp shead"><div><h3>צעדים ${stepDayName(off)}</h3><span class="mute">${off ? dayBack(off).toLocaleDateString('he-IL', {day: 'numeric', month: 'long'}) + ' · ' : ''}יעד ${fmtN(g)}</span></div>
-    <div class="snav">${arrow('stepNewer', 'יום קדימה', !off, 'nw')}${arrow('stepOlder', 'יום אחורה', off >= max, 'od')}</div></div>
+    <div class="snav">${arrow('stepOlder', 'יום אחורה', off >= max, 'nw')}${arrow('stepNewer', 'יום קדימה', !off, 'od')}</div></div>
     <button class="snum" data-a="stepsMore" aria-expanded="${open}"><b>${t != null ? fmtN(t) : '—'}</b><span>/ ${fmtN(g)}</span>${k ? `<span class="fire">🔥 ${k}</span>` : ''}<span class="chev ${open ? 'up' : ''}" aria-hidden="true" style="margin-inline-start:auto"></span></button>
     <div class="bar"><i style="width:${Math.min(100, (t || 0) / g * 100)}%;${hit ? 'background:var(--ok)' : ''}"></i></div>
     ${hit ? `<p class="mute" style="margin:8px 0 0">הגעת ליעד ${off ? '' : 'היום '}🎉</p>` : ''}
@@ -1038,11 +1038,11 @@ function stepsCard() {
     ${!off && ui.hStat && ui.hStat !== 'ok' ? `<p class="hwarn">${HSTAT[ui.hStat]}</p>` : ''}
     <div class="row sp sfoot">${off ? '<span></span><button class="sec sm" data-a="stepToday">חזרה להיום</button>' : `<span class="mute" style="font-size:12px">${ago(h.updated)}</span><button class="sec sm" data-a="healthRun">עדכון מהבריאות</button>`}</div></div>`;
 }
-/* מעבר בין ימים: החלקה ימינה = יום אחורה, שמאלה = יום קדימה */
+/* מעבר בין ימים: החלקה שמאלה = יום אחורה, ימינה = יום קדימה */
 function goStepDay(n) {
   const cur = ui.stepDay || 0, to = Math.max(0, Math.min(stepsMaxBack(), n)); if (to === cur) return false;
   ui.stepDay = to; render();
-  const c = $('.stepc'), dir = to > cur ? -1 : 1;
+  const c = $('.stepc'), dir = to > cur ? 1 : -1;
   if (c && c.animate && !matchMedia('(prefers-reduced-motion:reduce)').matches) c.animate([{transform: `translateX(${dir * 70}px)`, opacity: 0}, {transform: 'none', opacity: 1}], {duration: 220, easing: 'ease-out'});
   return true;
 }
@@ -1055,14 +1055,14 @@ document.addEventListener('touchstart', e => {
     if (side === null && Math.hypot(dx, dy) > 8) side = Math.abs(dx) > Math.abs(dy);
     if (!side) return;
     if (ev.cancelable) ev.preventDefault();
-    const can = dx > 0 ? (ui.stepDay || 0) < max : (ui.stepDay || 0) > 0;
+    const can = dx < 0 ? (ui.stepDay || 0) < max : (ui.stepDay || 0) > 0;
     put(dx * (can ? 0.7 : 0.15));
   };
   const end = ev => {
     // המאזינים על האלמנט עצמו, כדי שרענון המסך באמצע החלקה לא יקטע אותה
     el.removeEventListener('touchmove', move); el.removeEventListener('touchend', end); el.removeEventListener('touchcancel', end);
     if (!side) return;
-    if (ev.type === 'touchend' && Math.abs(dx) > 45 && goStepDay((ui.stepDay || 0) + (dx > 0 ? 1 : -1))) return;
+    if (ev.type === 'touchend' && Math.abs(dx) > 45 && goStepDay((ui.stepDay || 0) + (dx < 0 ? 1 : -1))) return;
     put(0);
   };
   el.addEventListener('touchmove', move, {passive: false}); el.addEventListener('touchend', end); el.addEventListener('touchcancel', end);
