@@ -977,15 +977,24 @@ function parseRaw(raw) {
   const hrVals = hv.filter(v => v != null && v > 25 && v < 240);
   return {steps, hr, hrVals};
 }
+function rawSummary(raw) {
+  const sec = {}; let cur = null;
+  for (const line of String(raw || '').split(/\r?\n/)) { const l = line.trim(); if (!l) continue; const m = l.match(/^#\s*([A-Z]+)/i); if (m) { cur = m[1].toUpperCase(); sec[cur] = []; continue; } if (cur) sec[cur].push(l); }
+  const k = Object.keys(sec); if (!k.length) return String(raw).slice(0, 400);
+  return k.map(n => `#${n} (${sec[n].length})\n` + sec[n].slice(0, 3).join('\n') + (sec[n].length > 3 ? '\n…\n' + sec[n][sec[n].length - 1] : '')).join('\n\n');
+}
 function applyHealth(raw) {
   const p = parseRaw(raw), h = H(), today = new Date();
   p.steps.slice(-8).reverse().forEach((v, i) => { const d = new Date(today); d.setDate(d.getDate() - i); const k = ymd(d); h.days[k] = Object.assign(h.days[k] || {}, {s: Math.round(v)}); });
-  if (p.hr.length) {
-    const cut = Date.now() - 3 * 864e5, map = new Map(h.hr.filter(x => x[0] > cut).map(x => [x[0], x[1]]));
-    for (const [t, v] of p.hr) map.set(t, v);
+  // דגימות עם שעה סבירה (3 הימים האחרונים). אם השעות לא נקראו נכון, נופלים לממוצע של כל הערכים להיום
+  const cut = Date.now() - 3 * 864e5, fresh = p.hr.filter(x => x[0] > cut && x[0] < Date.now() + 36e5);
+  if (fresh.length) {
+    const map = new Map(h.hr.filter(x => x[0] > cut).map(x => [x[0], x[1]]));
+    for (const [t, v] of fresh) map.set(t, v);
     h.hr = [...map.entries()].sort((a, b) => a[0] - b[0]);
-    const t0 = new Date(today.getFullYear(), today.getMonth(), today.getDate()).getTime(), td = h.hr.filter(x => x[0] >= t0);
-    if (td.length) h.days[ymd(today)] = Object.assign(h.days[ymd(today)] || {}, {hr: Math.round(td.reduce((a, x) => a + x[1], 0) / td.length)});
+    const byDay = {};
+    for (const [t, v] of h.hr) { const k = ymd(new Date(t)); (byDay[k] = byDay[k] || []).push(v); }
+    for (const [k, v] of Object.entries(byDay)) h.days[k] = Object.assign(h.days[k] || {}, {hr: Math.round(v.reduce((a, b) => a + b, 0) / v.length)});
   } else if (p.hrVals.length) h.days[ymd(today)] = Object.assign(h.days[ymd(today)] || {}, {hr: Math.round(p.hrVals.reduce((a, b) => a + b, 0) / p.hrVals.length)});
   const keep = new Date(today); keep.setDate(keep.getDate() - 60); for (const k of Object.keys(h.days)) if (k < ymd(keep)) delete h.days[k];
   for (const s of S.sessions || []) sessHr(s);
@@ -1007,7 +1016,7 @@ async function fetchHealth() {
     const snap = await F.getDoc(ref), d = snap.exists() ? snap.data() : {};
     ui.hRaw = d.raw || '';
     ui.hStat = !d.raw ? 'nodata' : parseRaw(d.raw).steps.length ? 'ok' : 'badformat';
-    if (d.raw && d.raw !== S.health.lastRaw) { applyHealth(d.raw); S.health.lastRaw = d.raw; S.health.updated = Date.now(); save(); }
+    if (d.raw && (d.raw !== S.health.lastRaw || S.health.pv !== 2)) { applyHealth(d.raw); S.health.lastRaw = d.raw; S.health.pv = 2; S.health.updated = Date.now(); save(); }
     const times = bottleTimes().join('\n');
     if (d.water !== times) await F.setDoc(ref, {water: times}, {merge: true});
   } catch (e) { ui.hStat = /permission/i.test(String(e && (e.code || e.message))) ? 'rules' : 'offline'; if (!$('#modal').innerHTML && !document.activeElement.matches('input,textarea,select')) render(); return; }
@@ -1137,7 +1146,7 @@ function healthGuide() {
   <div class="row"><button class="sec sm" data-a="healthRun">${ready ? 'עדכון מהבריאות' : 'הרצת קיצור 1 לבדיקה'}</button><button class="sec sm" data-a="waterRun">יצירת תזכורות להיום</button></div>
   <h3 style="margin-top:14px">בדיקת חיבור</h3>
   <p class="mute">${ui.hStat === 'ok' ? '✓ הנתונים מגיעים. ' + ago(hh.updated) : ui.hStat ? HSTAT[ui.hStat] : 'בודק…'}</p>
-  ${ui.hRaw ? `<details><summary class="link mute" style="font-size:13px;cursor:pointer">מה הגיע מהקיצור</summary><pre class="rawbox" dir="ltr">${h(ui.hRaw.slice(0, 600))}</pre></details>` : ''}`;
+  ${ui.hRaw ? `<details><summary class="link mute" style="font-size:13px;cursor:pointer">מה הגיע מהקיצור</summary><pre class="rawbox" dir="ltr">${h(rawSummary(ui.hRaw))}</pre></details>` : ''}`;
 }
 
 /* ---------- חשבון ושמירה בענן (Firebase) ---------- */
