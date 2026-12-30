@@ -505,7 +505,8 @@ function vSettings() {
     <div class="row"><button data-a="export">שמירת קובץ גיבוי</button><button class="sec" data-a="copyBackup">העתקה</button>
     <label class="btn sec" style="display:inline-flex;align-items:center;margin:0;color:var(--pri);background:var(--pri2)">שחזור מקובץ<input type="file" accept=".json,application/json" id="imp" hidden></label></div></div>
   <div class="card"><h2>הוספה למסך הבית</h2><p class="mute">בספארי: כפתור השיתוף ← "הוספה למסך הבית".</p></div>
-  <button class="del" style="width:100%" data-a="resetAll">מחיקת כל הנתונים</button>`;
+  <button class="del" style="width:100%" data-a="resetAll">מחיקת כל הנתונים</button>
+  <p class="mute" style="text-align:center;font-size:12px;margin-top:14px">גרסה ${APPV}</p>`;
 }
 
 /* ---------- ערכות צבע ---------- */
@@ -939,6 +940,7 @@ function importFile(file) {
 /* ---------- בריאות: צעדים, דופק, סטרייק (מקיצור דרך באייפון) ---------- */
 const SC_HEALTH = 'MyWay Health', SC_WATER = 'MyWay Water';
 const stepGoal = () => num(S.profile.steps) || 8000;
+const APPV = 'fit-v29';
 const H = () => S.health || (S.health = {days: {}, hr: []});
 const fmtN = n => r0(n).toLocaleString('en-US');
 function newToken() { const a = new Uint8Array(18); crypto.getRandomValues(a); return Array.from(a, b => 'abcdefghijklmnopqrstuvwxyz0123456789'[b % 36]).join('') + uid() + uid(); }
@@ -962,10 +964,17 @@ function pnum(l) {
   if (/^\d{1,3}(,\d{3})+(\.\d+)?$/.test(t)) t = t.replace(/,/g, ''); else t = t.replace(',', '.');
   const n = parseFloat(t); return isFinite(n) ? n : null;
 }
+const HEB_M = ['ינו', 'פבר', 'מרץ', 'מרס', 'אפר', 'מאי', 'יונ', 'יול', 'אוג', 'ספט', 'אוק', 'נוב', 'דצמ'], HEB_N = [0, 1, 2, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11];
 function pdate(l) {
+  l = String(l).replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069\u00a0\u202f]/g, ' ');
+  const tm = l.match(/(\d{1,2}):(\d{2})(?!.*\d{1,2}:\d{2})/), hh = tm ? +tm[1] + (/PM|אחה״צ|אחה"צ|בערב/i.test(l) && +tm[1] < 12 ? 12 : 0) : 0, mm = tm ? +tm[2] : 0;
+  let d = l.match(/(\d{1,2})[./](\d{1,2})[./](\d{2,4})/);
+  if (d) { const y = +d[3] < 100 ? 2000 + +d[3] : +d[3]; return new Date(y, d[2] - 1, +d[1], hh, mm).getTime(); }
+  d = l.match(/(\d{1,2})\s*ב?([\u0590-\u05ff]+)\s*,?\s*(\d{4})/);
+  if (d) { const i = HEB_M.findIndex(x => d[2].startsWith(x)); if (i >= 0) return new Date(+d[3], HEB_N[i], +d[1], hh, mm).getTime(); }
   const m = String(l).match(/(\d{4})-(\d{1,2})-(\d{1,2})(?:[ T](\d{1,2}):(\d{2}))?/);
   if (m) return new Date(+m[1], m[2] - 1, +m[3], +(m[4] || 0), +(m[5] || 0)).getTime();
-  const t = Date.parse(l); return isFinite(t) ? t : null;
+  const t = Date.parse(l.replace(/\s+at\s+/i, ' ')); return isFinite(t) ? t : null;
 }
 /* פורמט הטקסט שהקיצור שולח: שורות #S (צעדים לפי יום, הישן קודם), #H (ערכי דופק), #HD (שעות הדופק) */
 function parseRaw(raw) {
@@ -1016,7 +1025,7 @@ async function fetchHealth() {
     const snap = await F.getDoc(ref), d = snap.exists() ? snap.data() : {};
     ui.hRaw = d.raw || '';
     ui.hStat = !d.raw ? 'nodata' : parseRaw(d.raw).steps.length ? 'ok' : 'badformat';
-    if (d.raw && (d.raw !== S.health.lastRaw || S.health.pv !== 2)) { applyHealth(d.raw); S.health.lastRaw = d.raw; S.health.pv = 2; S.health.updated = Date.now(); save(); }
+    if (d.raw && (d.raw !== S.health.lastRaw || S.health.pv !== 3)) { applyHealth(d.raw); S.health.lastRaw = d.raw; S.health.pv = 3; S.health.updated = Date.now(); save(); }
     const times = bottleTimes().join('\n');
     if (d.water !== times) await F.setDoc(ref, {water: times}, {merge: true});
   } catch (e) { ui.hStat = /permission/i.test(String(e && (e.code || e.message))) ? 'rules' : 'offline'; if (!$('#modal').innerHTML && !document.activeElement.matches('input,textarea,select')) render(); return; }
