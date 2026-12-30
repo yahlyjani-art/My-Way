@@ -945,7 +945,8 @@ const fsPre = () => { const c = window.FB_CONFIG || {}; return `https://firestor
 const urlSuffixH = () => `?key=${(window.FB_CONFIG || {}).apiKey}&updateMask.fieldPaths=raw`;
 const urlSuffixW = () => `?key=${(window.FB_CONFIG || {}).apiKey}`;
 /* הקוד האישי עובר לקיצור כקלט, כך שאותו קיצור עובד לכל משתמשת בלי עריכה */
-const runShortcut = name => { location.href = 'shortcuts://run-shortcut?name=' + encodeURIComponent(name) + '&input=text&text=' + encodeURIComponent(H().token || ''); };
+const scUrl = name => fsPre() + (H().token || '') + (name === SC_WATER ? urlSuffixW() : urlSuffixH());
+const runShortcut = name => { location.href = 'shortcuts://run-shortcut?name=' + encodeURIComponent(name) + '&input=text&text=' + encodeURIComponent(scUrl(name)); };
 const HSTAT = {
   rules: 'Firebase חוסם את הנתונים: צריך להדביק את הכללים החדשים ב־Firestore ← Rules ← Publish.',
   nodata: 'החיבור תקין, אבל הקיצור "MyWay Health" עוד לא שלח נתונים. בדקי שהוא קיים בשם הזה בדיוק, ושהוא רץ בלי שגיאה.',
@@ -1060,27 +1061,27 @@ function healthGuide() {
     <li>לוחצים "יצירת תזכורות להיום" ומאשרים גישה לתזכורות.</li></ol>
     <p class="mute">רוצה שזה יקרה לבד? ב"קיצורים" ← <b>אוטומציה</b> ← <b>אפליקציה</b> ← וואטסאפ (או אפליקציה שפותחים הרבה) ← "נפתחת" ← <b>הפעלה מיידית</b> ← ${SC_HEALTH}. ולמים: <b>שעה ביום</b> ← שעת הקימה ← כל יום ← <b>הפעלה מיידית</b> ← ${SC_WATER}.</p>`;
   const cp = (k, t) => `<button class="ghost link sm cp" data-a="copyTxt" ${k ? `data-k="${k}"` : `data-t="${h(t)}"`}>${k ? (k === 'pre' ? 'העתקת תחילת הכתובת' : 'העתקת סוף הכתובת') : h(t)}</button>`;
-  const start = `<li>מוסיפים פעולת <b>אם</b> (If): <b>קלט קיצור</b> ← "יש ערך כלשהו". בתוך ה"אם" מוסיפים <b>שמירת קובץ</b> (Save File) של <b>קלט קיצור</b>: מכבים "לשאול איפה לשמור", נתיב ${cp('', 'myway.txt')}, ומפעילים "החלפה".</li>
-     <li>אחרי ה"סוף אם" מוסיפים <b>קבלת קובץ מתיקייה</b> (Get File): תיקיית קיצורים, נתיב ${cp('', 'myway.txt')}, ומכבים "שגיאה אם לא נמצא".</li>`;
+  const start = f => `<li>מוסיפים פעולת <b>אם</b> (If): <b>קלט של קיצור</b> ← "יש ערך כלשהו". בתוך ה"אם" מוסיפים <b>שמירת קובץ</b> (Save File) של <b>קלט של קיצור</b>: מכבים "לשאול איפה לשמור", נתיב ${cp('', f)}, ומפעילים "החלפה".</li>
+     <li>אחרי ה"סוף אם" מוסיפים <b>קבלת קובץ מתיקייה</b> (Get File): תיקיית קיצורים, נתיב ${cp('', f)}, ומכבים "שגיאה אם לא נמצא".</li>`;
   const builder = `<p class="mute">ההוראות האלה הן רק בשבילך, פעם אחת. אחרי שתשתפי את שני הקיצורים, כל מי שמשתמשת באפליקציה רק לוחצת "הוספה".</p>
   <h3 style="margin-top:10px">קיצור 1: צעדים ודופק</h3>
   <ol class="steps">
    <li>ב"קיצורים" לוחצים <b>+</b> ומשנים את השם ל־${cp('', SC_HEALTH)}</li>
-   ${start}
+   ${start('myway.txt')}
    <li><b>מצא דגימות בריאות</b> (לב ורוד): סוג <b>צעדים</b>, תאריך התחלה "בשבעת הימים האחרונים", <b>קיבוץ לפי יום</b>, מיון מהישן לחדש.</li>
    <li><b>קבלת פרטים של דגימות בריאות</b> ← <b>ערך</b>.</li>
    <li>שוב <b>מצא דגימות בריאות</b>: סוג <b>דופק</b>, "ביומיים האחרונים", בלי קיבוץ.</li>
    <li><b>קבלת פרטים</b> ← <b>ערך</b>. ועוד <b>קבלת פרטים</b> על אותן דגימות דופק ← <b>תאריך התחלה</b>.</li>
    <li><b>עיצוב תאריך</b> על תאריכי ההתחלה: מותאם אישית ${cp('', 'yyyy-MM-dd HH:mm')}</li>
    <li>פעולת <b>טקסט</b> עם 4 כותרות, כל אחת בשורה משלה: <b>#S</b> ומתחתיה ערכי הצעדים, <b>#H</b> ומתחתיה ערכי הדופק, <b>#HD</b> ומתחתיה התאריך המעוצב.</li>
-   <li><b>קבלת תוכן של URL</b>. הכתובת בנויה משלושה חלקים צמודים: ${cp('pre')} ← המשתנה <b>קובץ</b> משלב 3 ← ${cp('sufh')}</li>
+   <li><b>קבלת תוכן של כתובת אינטרנט</b>. בכתובת שמים רק משתנה אחד: <b>קובץ</b> משלב 3 (האפליקציה שולחת את הכתובת המלאה).</li>
    <li>בחץ של הפעולה: שיטה <b>PATCH</b>, גוף <b>JSON</b>: מילון <b>fields</b> ← בתוכו מילון <b>raw</b> ← בתוכו טקסט <b>stringValue</b> = משתנה ה<b>טקסט</b>.</li>
   </ol>
   <h3 style="margin-top:10px">קיצור 2: תזכורות מים</h3>
   <ol class="steps">
    <li>קיצור חדש בשם ${cp('', SC_WATER)}</li>
-   ${start}
-   <li><b>קבלת תוכן של URL</b>: ${cp('pre')} ← המשתנה <b>קובץ</b> ← ${cp('sufw')}</li>
+   ${start('mywater.txt')}
+   <li><b>קבלת תוכן של כתובת אינטרנט</b>: בכתובת רק המשתנה <b>קובץ</b>.</li>
    <li><b>קבלת ערך מילון</b>, מפתח ${cp('', 'fields.water.stringValue')}</li>
    <li><b>פיצול טקסט</b> לפי שורות חדשות.</li>
    <li><b>חזרה עם כל אחד</b>, ובתוכה <b>הוספת תזכורת חדשה</b>: "💧 לסיים בקבוק", <b>התראה</b> = <b>פריט חוזר</b>.</li>
@@ -1230,5 +1231,5 @@ render();
 hideSplash();
 cloudInit().then(fetchHealth);
 setInterval(() => { if (!S || !S.profile) return; const ch = checkResets(); waterTick(false); if ((ch || ui.tab === 'home') && !$('#modal').innerHTML && !document.activeElement.matches('input,textarea,select')) render(); }, 30000);
-document.addEventListener('visibilitychange', () => { if (!document.hidden) setTimeout(fetchHealth, 600); if (!document.hidden && cloud.user) syncNow(); if (!document.hidden && S && S.profile) { checkResets(); waterTick(true); if (!document.activeElement.matches('input,textarea,select')) render(); } });
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { setTimeout(fetchHealth, 600); setTimeout(fetchHealth, 4000); } if (!document.hidden && cloud.user) syncNow(); if (!document.hidden && S && S.profile) { checkResets(); waterTick(true); if (!document.activeElement.matches('input,textarea,select')) render(); } });
 }
