@@ -693,7 +693,7 @@ const EX = id => { for (const w of S.workouts) for (const e of w.ex) if (e.id ==
 const SET = (ex, id) => ex && ex.sets.find(s => s.id === id);
 const MEAL = id => S.meals.find(m => m.id === id);
 const act = {
-  tab: d => { ui.tab = d.k; ui.wid = null; ui.edit = false; ui.rid = null; ui.redit = false; },
+  tab: d => { ui.stepDay = 0; ui.tab = d.k; ui.wid = null; ui.edit = false; ui.rid = null; ui.redit = false; },
   water: d => { const i = +d.i, n = waterNow().n, was = S.day.water; S.day.water = was === i + 1 ? i : i + 1; ui.justFilled = S.day.water > was ? i : -1; setTimeout(() => { ui.justFilled = -1; }, 1500); if (S.day.water >= n && was < n) celebrate(`כל הכבוד ${first()}`, 'הגעת לכמות המים הרצויה היום'); },
   waterAdd: () => { S.day.water = Math.min(waterNow().n, S.day.water + 1); },
   waterSub: () => { S.day.water = Math.max(0, S.day.water - 1); },
@@ -743,6 +743,9 @@ const act = {
   remindHelp: () => { $('#modal').innerHTML = `<div class="modal" data-a="closeModal"><div class="sheet" data-stop="1"><div class="row sp"><h2 style="margin:0">תזכורות מים באייפון</h2><button class="ghost" data-a="closeModal">סגירה</button></div><p>השעות שלך: ${bottleTimes().join(' · ')}</p><p>הדרך האוטומטית היא קיצור דרך שיוצר כל בוקר תזכורות באפליקציית התזכורות.</p><button style="width:100%" data-a="healthSetup">להוראות</button><details><summary class="link mute" style="font-size:13px;cursor:pointer">דרכים אחרות</summary>${icsHow()}</details></div></div>`; return 'nr'; },
   setTheme: d => { S.profile.theme = d.k; applyTheme(); },
   healthSetup: () => { if (!H().token) { H().token = newToken(); } ui.tab = 'settings'; save(); render(); setTimeout(() => { const c = $('#healthcard'); if (c) c.scrollIntoView({block: 'start'}); }, 50); fetchHealth(); return 'nr'; },
+  stepOlder: () => { goStepDay((ui.stepDay || 0) + 1); return 'nr'; },
+  stepNewer: () => { goStepDay((ui.stepDay || 0) - 1); return 'nr'; },
+  stepToday: () => { goStepDay(0); return 'nr'; },
   stepsMore: () => { ui.stepsOpen = !ui.stepsOpen; },
   healthRun: () => { runShortcut(SC_HEALTH); return 'nr'; },
   waterRun: () => { fetchHealth().then(() => runShortcut(SC_WATER)); return 'nr'; },
@@ -987,13 +990,15 @@ function applyHealth(raw) {
   const keep = new Date(today); keep.setDate(keep.getDate() - 60); for (const k of Object.keys(h.days)) if (k < ymd(keep)) delete h.days[k];
   for (const s of S.sessions || []) sessHr(s);
 }
-function streak() {
-  const h = H(), g = stepGoal(), d = new Date(); let n = 0;
-  if (!((h.days[ymd(d)] || {}).s >= g)) d.setDate(d.getDate() - 1);
+/* off = כמה ימים אחורה (0 = היום) */
+const dayBack = off => { const d = new Date(); d.setDate(d.getDate() - off); return d; };
+function streak(off = 0) {
+  const h = H(), g = stepGoal(), d = dayBack(off); let n = 0;
+  if (!off && !((h.days[ymd(d)] || {}).s >= g)) d.setDate(d.getDate() - 1);
   while ((h.days[ymd(d)] || {}).s >= g) { n++; d.setDate(d.getDate() - 1); }
   return n;
 }
-function weekAvg() { const h = H(), d = new Date(), v = []; for (let i = 0; i < 7; i++) { const s = (h.days[ymd(d)] || {}).s; if (s != null) v.push(s); d.setDate(d.getDate() - 1); } return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; }
+function weekAvg(off = 0) { const h = H(), d = dayBack(off), v = []; for (let i = 0; i < 7; i++) { const s = (h.days[ymd(d)] || {}).s; if (s != null) v.push(s); d.setDate(d.getDate() - 1); } return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; }
 async function fetchHealth() {
   if (!S || !S.profile || !S.health || !S.health.token) return;
   if (!cloud.fb) { try { await cloudInit(); } catch (e) {} if (!cloud.fb) return; }
@@ -1010,18 +1015,59 @@ async function fetchHealth() {
   if (t >= stepGoal() && !S.day.stepsParty) { S.day.stepsParty = true; save(); celebrate(`כל הכבוד ${first()}`, 'הגעת למטרת הצעדים היומית'); }
   if (!$('#modal').innerHTML && !document.activeElement.matches('input,textarea,select')) render();
 }
-function stepsCard() {
-  const h = H(), g = stepGoal(), t = (h.days[ymd(new Date())] || {}).s, k = streak(), wa = weekAvg(), hr = (h.days[ymd(new Date())] || {}).hr;
-  if (!h.token) return `<div class="card stepc"><div class="row sp"><h3>צעדים</h3><span class="mute">יעד ${fmtN(g)}</span></div><p class="mute" style="margin:6px 0">מחברים פעם אחת את אפליקציית הבריאות (גם עם Apple Watch או Garmin), ופה יופיעו הצעדים, הדופק והסטרייק.</p><button class="sec sm" data-a="healthSetup">חיבור לבריאות</button></div>`;
-  const open = !!ui.stepsOpen;
-  return `<div class="card stepc"><div class="row sp"><h3>צעדים היום</h3><span class="mute">יעד ${fmtN(g)}</span></div>
-    <button class="snum" data-a="stepsMore" aria-expanded="${open}"><b>${t != null ? fmtN(t) : '—'}</b><span>/ ${fmtN(g)} צעדים</span>${k ? `<span class="fire">🔥 ${k}</span>` : ''}<span class="chev ${open ? 'up' : ''}" aria-hidden="true" style="margin-inline-start:auto"></span></button>
-    <div class="bar"><i style="width:${Math.min(100, (t || 0) / g * 100)}%;${(t || 0) >= g ? 'background:var(--ok)' : ''}"></i></div>
-    ${(t || 0) >= g ? '<p class="mute" style="margin:8px 0 0">הגעת ליעד היום 🎉</p>' : ''}
-    ${open ? `<div class="smore"><div><b>${wa != null ? fmtN(wa) : '—'}</b><span>ממוצע שבועי ביום</span></div><div><b>${hr || '—'}</b><span>דופק ממוצע היום</span></div><div><b>${k}</b><span>${k === 1 ? 'יום' : 'ימים'} ברצף ביעד</span></div></div>` : ''}
-    ${ui.hStat && ui.hStat !== 'ok' ? `<p class="hwarn">${HSTAT[ui.hStat]}</p>` : ''}
-    <div class="row sp"><span class="mute" style="font-size:12px">${ago(h.updated)}</span><button class="sec sm" data-a="healthRun">עדכון מהבריאות</button></div></div>`;
+/* כמה ימים אחורה יש נתוני צעדים, עד שבוע (לכל היותר 7 בדיקות) */
+const STEP_BACK = 7;
+function stepsMaxBack() {
+  const h = H(); let n = STEP_BACK;
+  while (n > 0 && (h.days[ymd(dayBack(n))] || {}).s == null) n--;
+  return n;
 }
+const stepDayName = off => off === 0 ? 'היום' : off === 1 ? 'אתמול' : off === 2 ? 'שלשום' : 'ב' + dayBack(off).toLocaleDateString('he-IL', {weekday: 'long'});
+function stepsCard() {
+  const h = H(), g = stepGoal();
+  if (!h.token) return `<div class="card stepc"><div class="row sp"><h3>צעדים</h3><span class="mute">יעד ${fmtN(g)}</span></div><p class="mute" style="margin:6px 0">מחברים פעם אחת את אפליקציית הבריאות (גם עם Apple Watch או Garmin), ופה יופיעו הצעדים, הדופק והסטרייק.</p><button class="sec sm" data-a="healthSetup">חיבור לבריאות</button></div>`;
+  const max = stepsMaxBack(), off = ui.stepDay = Math.min(ui.stepDay || 0, max), day = h.days[ymd(dayBack(off))] || {};
+  const t = day.s, hr = day.hr, k = streak(off), wa = weekAvg(off), open = !!ui.stepsOpen, hit = (t || 0) >= g;
+  const arrow = (a, label, dis, cls) => `<button class="ghost sarr" data-a="${a}" aria-label="${label}" ${dis ? 'disabled' : ''}><i class="${cls}" aria-hidden="true"></i></button>`;
+  return `<div class="card stepc"><div class="row sp shead"><div><h3>צעדים ${stepDayName(off)}</h3><span class="mute">${off ? dayBack(off).toLocaleDateString('he-IL', {day: 'numeric', month: 'long'}) + ' · ' : ''}יעד ${fmtN(g)}</span></div>
+    <div class="snav">${arrow('stepNewer', 'יום קדימה', !off, 'nw')}${arrow('stepOlder', 'יום אחורה', off >= max, 'od')}</div></div>
+    <button class="snum" data-a="stepsMore" aria-expanded="${open}"><b>${t != null ? fmtN(t) : '—'}</b><span>/ ${fmtN(g)}</span>${k ? `<span class="fire">🔥 ${k}</span>` : ''}<span class="chev ${open ? 'up' : ''}" aria-hidden="true" style="margin-inline-start:auto"></span></button>
+    <div class="bar"><i style="width:${Math.min(100, (t || 0) / g * 100)}%;${hit ? 'background:var(--ok)' : ''}"></i></div>
+    ${hit ? `<p class="mute" style="margin:8px 0 0">הגעת ליעד ${off ? '' : 'היום '}🎉</p>` : ''}
+    ${open ? `<div class="smore"><div><b>${wa != null ? fmtN(wa) : '—'}</b><span>${off ? 'ממוצע שבועי' : 'ממוצע שבועי ביום'}</span></div><div><b>${hr || '—'}</b><span>דופק ממוצע${off ? '' : ' היום'}</span></div><div><b>${k}</b><span>${k === 1 ? 'יום' : 'ימים'} ברצף ביעד</span></div></div>` : ''}
+    ${!off && ui.hStat && ui.hStat !== 'ok' ? `<p class="hwarn">${HSTAT[ui.hStat]}</p>` : ''}
+    <div class="row sp sfoot">${off ? '<span></span><button class="sec sm" data-a="stepToday">חזרה להיום</button>' : `<span class="mute" style="font-size:12px">${ago(h.updated)}</span><button class="sec sm" data-a="healthRun">עדכון מהבריאות</button>`}</div></div>`;
+}
+/* מעבר בין ימים: החלקה ימינה = יום אחורה, שמאלה = יום קדימה */
+function goStepDay(n) {
+  const cur = ui.stepDay || 0, to = Math.max(0, Math.min(stepsMaxBack(), n)); if (to === cur) return false;
+  ui.stepDay = to; render();
+  const c = $('.stepc'), dir = to > cur ? -1 : 1;
+  if (c && c.animate && !matchMedia('(prefers-reduced-motion:reduce)').matches) c.animate([{transform: `translateX(${dir * 70}px)`, opacity: 0}, {transform: 'none', opacity: 1}], {duration: 220, easing: 'ease-out'});
+  return true;
+}
+document.addEventListener('touchstart', e => {
+  const el = e.target; if (e.touches.length !== 1 || !el.closest('.stepc') || !H().token) return;
+  const x0 = e.touches[0].clientX, y0 = e.touches[0].clientY; const max = stepsMaxBack(); let dx = 0, side = null;
+  const put = v => { const c = $('.stepc'); if (c) { c.style.transition = v ? 'none' : 'transform .2s'; c.style.transform = v ? `translateX(${v}px)` : ''; } };
+  const move = ev => {
+    dx = ev.touches[0].clientX - x0; const dy = ev.touches[0].clientY - y0;
+    if (side === null && Math.hypot(dx, dy) > 8) side = Math.abs(dx) > Math.abs(dy);
+    if (!side) return;
+    if (ev.cancelable) ev.preventDefault();
+    const can = dx > 0 ? (ui.stepDay || 0) < max : (ui.stepDay || 0) > 0;
+    put(dx * (can ? 0.7 : 0.15));
+  };
+  const end = ev => {
+    // המאזינים על האלמנט עצמו, כדי שרענון המסך באמצע החלקה לא יקטע אותה
+    el.removeEventListener('touchmove', move); el.removeEventListener('touchend', end); el.removeEventListener('touchcancel', end);
+    if (!side) return;
+    if (ev.type === 'touchend' && Math.abs(dx) > 45 && goStepDay((ui.stepDay || 0) + (dx > 0 ? 1 : -1))) return;
+    put(0);
+  };
+  el.addEventListener('touchmove', move, {passive: false}); el.addEventListener('touchend', end); el.addEventListener('touchcancel', end);
+}, {passive: true});
+document.addEventListener('visibilitychange', () => { if (document.hidden && ui.stepDay) { ui.stepDay = 0; if (ui.tab === 'home' && !$('#modal').innerHTML) render(); } });
 /* אימונים מתועדים עם שעות, לחיבור לדופק מהשעון */
 function sessTouch(w, start, end) {
   S.sessions = S.sessions || [];
